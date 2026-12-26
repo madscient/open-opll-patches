@@ -12,11 +12,11 @@
   },
   {
    "number": 2,
-   "registers": "93 B1 52 04 F3 F2 A0 F9",
+   "registers": "93 B1 52 04 F3 F2 A0 E9",
    "status": "confirmed",
    "same_sounding": [],
    "undetermined": [],
-   "check_db": -0.8
+   "check_db": -0.6
   },
   {
    "number": 3,
@@ -91,13 +91,13 @@
   },
   {
    "number": 11,
-   "registers": "41 61 1B 07 D5 96 70 E6",
+   "registers": "41 61 1B 07 D5 96 70 F6",
    "status": "confirmed",
    "same_sounding": [
     "M.SL"
    ],
    "undetermined": [],
-   "check_db": -0.0
+   "check_db": 0.7
   },
   {
    "number": 12,
@@ -120,15 +120,14 @@
   },
   {
    "number": 14,
-   "registers": "10 30 17 06 D3 E1 B0 DB",
+   "registers": "10 30 17 06 D3 E1 B0 EB",
    "status": "confirmed",
    "same_sounding": [
     "C.RR",
-    "C.SL",
     "M.AR"
    ],
    "undetermined": [],
-   "check_db": -0.4
+   "check_db": -0.5
   },
   {
    "number": 15,

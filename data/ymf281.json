@@ -132,11 +132,9 @@
   },
   {
    "number": 14,
-   "registers": "0E 31 03 07 FC E3 3F EC",
+   "registers": "0E 31 03 07 FC E3 3F FC",
    "status": "check_failed",
-   "same_sounding": [
-    "C.SL"
-   ],
+   "same_sounding": [],
    "undetermined": [],
    "check_db": 1.6
   },
