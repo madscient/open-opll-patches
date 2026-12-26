@@ -1,0 +1,172 @@
+{
+ "chip": "YM2413B",
+ "source": "real chip",
+ "patches": [
+  {
+   "number": 1,
+   "registers": "41 41 1E 17 B0 78 00 10",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.AR",
+    "M.KR",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": 0.2
+  },
+  {
+   "number": 2,
+   "registers": "13 41 1A 0D D8 F7 23 13",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -0.2
+  },
+  {
+   "number": 3,
+   "registers": "13 01 99 00 D2 C4 11 23",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.AR"
+   ],
+   "undetermined": [],
+   "check_db": 0.2
+  },
+  {
+   "number": 4,
+   "registers": "11 41 0E 07 A8 64 70 20",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -0.3
+  },
+  {
+   "number": 5,
+   "registers": "02 21 1E 06 A0 76 00 28",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.AR",
+    "M.KR",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -0.6
+  },
+  {
+   "number": 6,
+   "registers": "01 22 16 05 D0 71 00 18",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.AR",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -0.5
+  },
+  {
+   "number": 7,
+   "registers": "01 41 1D 07 82 80 10 00",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.RR",
+    "C.SL"
+   ],
+   "undetermined": [],
+   "check_db": 0.0
+  },
+  {
+   "number": 8,
+   "registers": "03 01 2D 12 90 70 00 00",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.RR",
+    "C.SL",
+    "M.AR",
+    "M.FB",
+    "M.KR",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -0.1
+  },
+  {
+   "number": 9,
+   "registers": "41 41 1B 06 64 65 10 10",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -1.1
+  },
+  {
+   "number": 10,
+   "registers": "41 41 0B 18 85 F0 71 00",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.RR",
+    "C.SL"
+   ],
+   "undetermined": [],
+   "check_db": -0.6
+  },
+  {
+   "number": 11,
+   "registers": "13 01 83 11 FA E0 10 04",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.DR",
+    "C.SL"
+   ],
+   "undetermined": [],
+   "check_db": 1.0
+  },
+  {
+   "number": 12,
+   "registers": "17 C1 24 07 F8 F8 22 12",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -0.0
+  },
+  {
+   "number": 13,
+   "registers": "41 50 0C 05 C2 F5 20 42",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.EG",
+    "M.RR"
+   ],
+   "undetermined": [],
+   "check_db": -0.5
+  },
+  {
+   "number": 14,
+   "registers": "01 01 55 03 C0 90 03 02",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.DR",
+    "C.SL",
+    "M.AR",
+    "M.DR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -0.2
+  },
+  {
+   "number": 15,
+   "registers": "41 41 89 03 F1 E4 23 13",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.EG",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -0.1
+  }
+ ]
+}

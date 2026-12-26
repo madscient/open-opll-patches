@@ -1,0 +1,42 @@
+{
+ "chips": [
+  "YM2413B",
+  "YMF281",
+  "YM2423"
+ ],
+ "source": "real chip",
+ "sets": [
+  {
+   "name": "BD",
+   "channel": 6,
+   "registers": "01 01 18 0F DF F8 6A 6D",
+   "same_sounding": [],
+   "unused": []
+  },
+  {
+   "name": "HH/SD",
+   "channel": 7,
+   "registers": "01 00 00 00 C8 D0 A7 08",
+   "same_sounding": [
+    "C.DR",
+    "C.SL"
+   ],
+   "unused": [
+    "M.TL",
+    "M.FB",
+    "C.ML",
+    "C.PM"
+   ]
+  },
+  {
+   "name": "TOM/CYM",
+   "channel": 8,
+   "registers": "05 01 00 00 F8 AA 59 55",
+   "same_sounding": [],
+   "unused": [
+    "M.TL",
+    "M.FB"
+   ]
+  }
+ ]
+}

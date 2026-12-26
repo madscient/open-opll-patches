@@ -1,0 +1,156 @@
+{
+ "chip": "VRC7",
+ "source": "model (Nuked-OPLL)",
+ "patches": [
+  {
+   "number": 1,
+   "registers": "03 01 05 06 E8 81 42 20",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -2.2
+  },
+  {
+   "number": 2,
+   "registers": "13 41 14 0D D8 F6 23 12",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -1.5
+  },
+  {
+   "number": 3,
+   "registers": "11 11 08 08 FA B2 20 12",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -0.2
+  },
+  {
+   "number": 4,
+   "registers": "11 41 0C 07 A8 64 60 20",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -1.5
+  },
+  {
+   "number": 5,
+   "registers": "02 21 1E 06 D0 76 00 28",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.AR",
+    "M.KR"
+   ],
+   "undetermined": [],
+   "check_db": -2.8
+  },
+  {
+   "number": 6,
+   "registers": "02 01 06 00 A0 E2 03 D4",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.AR",
+    "C.SL",
+    "M.DR"
+   ],
+   "undetermined": [],
+   "check_db": -3.0
+  },
+  {
+   "number": 7,
+   "registers": "01 41 1D 07 82 80 10 00",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -2.9
+  },
+  {
+   "number": 8,
+   "registers": "03 01 22 17 A0 72 00 10",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -2.5
+  },
+  {
+   "number": 9,
+   "registers": "15 11 25 00 40 70 00 01",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.DR",
+    "C.SL",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -3.0
+  },
+  {
+   "number": 10,
+   "registers": "95 01 0F 0F A8 A0 50 02",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.DR",
+    "C.SL"
+   ],
+   "undetermined": [],
+   "check_db": -2.8
+  },
+  {
+   "number": 11,
+   "registers": "17 C1 24 07 E8 F8 22 12",
+   "status": "confirmed",
+   "same_sounding": [
+    "M.AR"
+   ],
+   "undetermined": [],
+   "check_db": -3.0
+  },
+  {
+   "number": 12,
+   "registers": "51 23 11 06 65 74 10 16",
+   "status": "confirmed",
+   "same_sounding": [],
+   "undetermined": [],
+   "check_db": -2.4
+  },
+  {
+   "number": 13,
+   "registers": "01 02 D3 05 C0 90 03 02",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.DR",
+    "C.SL",
+    "M.DR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -3.0
+  },
+  {
+   "number": 14,
+   "registers": "41 63 0C 00 94 C0 30 06",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.SL"
+   ],
+   "undetermined": [],
+   "check_db": -2.6
+  },
+  {
+   "number": 15,
+   "registers": "01 72 0D 00 C0 D0 01 06",
+   "status": "confirmed",
+   "same_sounding": [
+    "C.AR",
+    "C.SL",
+    "M.DR",
+    "M.RR",
+    "M.SL"
+   ],
+   "undetermined": [],
+   "check_db": -2.1
+  }
+ ]
+}

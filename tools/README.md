@@ -1,0 +1,164 @@
+# 道具の使い方
+
+内蔵音色を推定し、推定した値を確かめるための道具です。どれも Python のスクリプトで、コマンドラインから使います。
+録音から表を作る順番は [再現の手順](../doc/procedure.md) にあります。ここには、道具ごとの目的、入力と出力、実行例を書きます。
+
+## 動く環境
+
+| もの | 版 | 入手先・備考 |
+|---|---|---|
+| Windows | 10 | 録音に waveIn（winmm）を使うため。ほかの OS では録音の部分が動きません |
+| Python | 3.13 | 起動は `py`（Python ランチャー）で書いています |
+| numpy | 2.5 | 道具が使う外部のライブラリはこれだけです |
+| NukedEngine | `09fe0bc` | https://github.com/madscient/NukedEngine 。Nuked-OPLL を DLL（`NukedEngineApi.dll`）にしたもの。模型（エミュレータ）の描画に使います |
+| FitomHwIF | `1e25e71` 以降 | https://github.com/madscient/FitomHwIF （MIT）。実チップを鳴らすプラグイン（`fitom_hw.dll`）。測定台（RE1・SPFM Light・MGA）に書き込みを送ります。組み方は向こうの README にあります（CMake・vcpkg、RE1 には FTDI の D2XX） |
+
+FitomHwIF は `1e25e71` で RE1 の書き込みの時刻の揺れを減らしています。それより前の版では、RE1 で書き込みが数 ms 揺れ、頭の速い音色の比べが悪くなります。
+プラグインの隣にある定義のファイル（`rebirth_modules.json`・`msxgca_cartridges.json`・`chip_waits.json`）も一緒に使います。
+
+NukedEngine は Nuked-OPLL（GPL-2.0）を含みます。この道具は DLL を実行時に読み込むだけで、ソースは含みません。
+
+置き場所の既定は、このリポジトリと同じ階層です。
+
+```
+../NukedEngine/build/bin/Release/NukedEngineApi.dll    模型の DLL（--engine で替えられます）
+../FitomHwIF/build/Release/fitom_hw.dll                実チップのプラグイン（環境変数 FITOM_HW_PLUGIN で替えられます）
+```
+
+## 動作の確かめ
+
+```
+py -m unittest discover -s tests -v
+```
+
+50 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
+
+## 道具の地図
+
+| 置き場 | 中身 |
+|---|---|
+| `harness/` | 鳴らす・録る。VGM の読み書き、実チップで鳴らして録る、模型で描く |
+| `analysis/` | チップの性質を確かめる道具と、音色の 8 バイトとパラメータの行き来（`opllpatch.py`） |
+| `estimate/` | 内蔵音色の値を推定する道具、推定した値を確かめる道具、表を作る道具。推定した値は `estimate/values/` |
+| `tests/` | 試験 |
+
+### 鳴らす・録る（`harness/`）
+
+**`vgm2hw.py`** — VGM を実チップで鳴らし、同時に録音します。推定と確かめの道具は、中でこれを呼びます。
+
+```
+py harness/vgm2hw.py --list-devices
+py harness/vgm2hw.py song.vgm --port RE1:OPLL@1 --device DUO --record out.wav
+```
+
+- 入力: VGM（YM2413 の書き込み）。出力: WAV（48kHz・16 ビット・ステレオ。解析は左のチャンネルだけを使います）
+- `--port` で台とチップを選びます
+
+| `--port` の形 | 意味 |
+|---|---|
+| `RE1:CHIP@SLOT` | RE1 のマザー（RE:birth MB1.3）のスロット SLOT のチップ。CHIP は `OPLL`（YM2413B）・`OPLLP`（YMF281）・`OPLLX`（YM2423） |
+| `COMn:CHIP@SLOT` | SPFM Light の台（COM ポート n）のスロット SLOT |
+| `MSXGCA:COMn` | MGA（MSXPLAYer Game Cartridge Adapter）に挿した MSX SOUND ENHANCER の OPLL（この表で使ったものは YM2413-M） |
+| `MODEL:CHIP` | 実チップの代わりに模型で描く（`OPLL`・`VRC7` など）。`--device` は使いません |
+
+- `--device` は録音の取り込み口の番号か名前の一部です（`--list-devices` で見ます）
+- 書き込みが予定より 1ms 以上遅れたものは、録音の隣の `.late.json` に残ります。`voicefit.py`・`pairdiff.py` などは、1.5ms 以上遅れた音を比べに使いません
+
+**`vgm2wav.py`** — VGM を模型で描いて WAV にします。
+
+```
+py harness/vgm2wav.py song.vgm out.wav --engine ../NukedEngine/build/bin/Release/NukedEngineApi.dll --chip OPLL
+```
+
+**`provenance.py`** — 使った DLL の出どころ（組んだ時刻と、そのリポジトリのコミット）を出します。
+
+#### FitomHwIF で鳴らせない台
+
+対応していません。推定と確かめの道具は、曲（VGM）を作ってすぐ `vgm2hw.py` で鳴らして録ります。曲だけを書き出して止まり、別の方法で録った WAV を後から読ませる機能はありません。
+`--reuse-only` は、前に同じ曲を同じ `--port` で録った録音を読み直すためのものです。
+
+### 台を確かめる
+
+台を組んだら、推定の前にこの 3 つで確かめます（手順は [再現の手順](../doc/procedure.md) の 3）。
+
+| 道具 | 目的 | 実行例 |
+|---|---|---|
+| `analysis/hwcheck.py` | 書き込みの時刻のずれ、音程、書き直しで音が乱れないか | `py analysis/hwcheck.py make check.vgm` → `vgm2hw.py` で録る → `py analysis/hwcheck.py analyze check.wav` |
+| `estimate/chipid.py` | スロットに載っているチップの種類を、内蔵音色で見分ける | `py estimate/chipid.py --port RE1:OPLL@1 --device DUO --out id.wav` |
+| `estimate/coupling.py` | 録音の経路の低域の落ち方と、模型に対する大きさの比 | `py estimate/coupling.py --port RE1:OPLL@1 --device DUO --out c.wav --model-out m.wav --save estimate/board.json` |
+
+`coupling.py --save estimate/board.json` で測った値をファイルに書くと、模型と録音を揃える道具（`pairdiff.py`・`samesound.py`・`headfit.py` など）がそれを既定値として読みます。台が変わったら測り直します。
+
+### 推定した値を確かめる
+
+| 道具 | 目的 |
+|---|---|
+| `estimate/voicefit.py check` | 推定した値のユーザー音色と内蔵音色を同じ曲で鳴らし、波形を比べて合否を出す |
+| `estimate/pairdiff.py record`・`now` | 内蔵音色とユーザー音色を対にして続けて鳴らし、引き算で細かい違いを見る |
+| `estimate/recheck.py` | 台を替えたときに、前の台で決めた値が今の台でも合うかを短く確かめる |
+
+**`voicefit.py check`**
+
+```
+py estimate/voicefit.py check --values estimate/values/ym2413b.json --patch 1 --port RE1:OPLL@1 --device DUO --out c1.wav --blocks 2,4 --hold 1.0 --json c1.json
+```
+
+- 入力: 値のファイル、音色の番号。出力: 録音（`c1.wav`）、結果（`c1.json`）、画面に点と合否
+- 推定した値と、その値から 1 欄だけ 1 段ずらした写しを、内蔵音色と混ぜて鳴らします。点は、内蔵音色どうしの揺れ（限界）からの差（dB）で、+1.5 以下を合格にします（模型は +6.0 以下）
+
+**`pairdiff.py`**
+
+```
+py estimate/pairdiff.py record --values estimate/values/ym2413b.json --patch 1,2,3 --port RE1:OPLL@1 --device DUO --out S_1.wav
+py estimate/pairdiff.py record --values estimate/values/ym2413b.json --patch 1,2,3 --port RE1:OPLL@1 --device DUO --out L_1.wav --length L --pairs 4 --blocks 1,3,5,7
+py estimate/pairdiff.py now --values estimate/values/ym2413b.json --patch 1,2,3 --rec S_1.wav
+```
+
+- `record` は、内蔵音色とユーザー音色を、エンベロープの刻みの同じ位置で 1 対ずつ鳴らす曲を作って録ります。短い音（`S`、0.18 秒）は既定で 10 対・ブロック 0〜7 です
+- `--null` を付けると、対の 2 音とも内蔵音色にします（偶然の差の大きさを測る対照）
+- `now` は、高さ × 区間ごとの差の大きさと雑音を出し、「差が残る」所を数えます。判定の線は [再現の手順](../doc/procedure.md) の 6.2
+- `solve`・`ties` は、残った差を模型の差と比べて値を探します
+- `env` は、同じ録音を短い時間の窓ごとの大きさの比で読み、エンベロープの小さな違いを探します。`--null-rec` に内蔵音色どうしの録音を渡すと、その点と比べて印を付けます
+- `limit` は、内蔵音色どうしの録音から、`now` の判定の線を選びます（チップごとに `--out` で書き、`--from` で合わせる）
+
+```
+py estimate/pairdiff.py env --patch 1,2,3 --rec S_1.wav --null-rec null_S_1.wav
+py estimate/pairdiff.py limit --values estimate/values/ym2413b.json --patch 1,2,3 --rec null_S_1.wav null_L_1.wav --out ym2413b_limit.json
+py estimate/pairdiff.py limit --from ym2413b_limit.json ymf281_limit.json ym2423_limit.json
+```
+- `solve`・`ties`・`table` は、録音の平均と模型の波形を、波形の相関とエンベロープの重なりの両方で揃えてから比べます（同じ波形が続く音で、1 周期ずれて揃わないように）
+
+### 表を作る
+
+**`estimate/regimage.py`**
+
+```
+py estimate/regimage.py dump estimate/values/ym2413b.json
+py estimate/regimage.py readme README.md estimate/values/*.json
+py estimate/regimage.py export data estimate/values/ym2413b.json estimate/values/ymf281.json estimate/values/ym2423.json estimate/values/vrc7.json estimate/values/rhythm.json
+py estimate/regimage.py apply estimate/values/ym2413b.json c1.json
+```
+
+- `dump`: 8 バイトを画面に出します。`readme`: README の表を書き換えます（表は手で直しません）。`export`: チップごとの JSON を書きます（形は `data/README.md`）
+- `apply`: `voicefit.py` の結果（fit・check の JSON）を値のファイルに書き戻します
+
+### 推定する
+
+内蔵音色のパラメータを、欄の種類ごとに別の道具で推定します。多くの道具は、答えの分かるユーザー音色（乱数で作った正解）で先に確かめる `truth`・`hwtruth` と、内蔵音色に当てる `rom` の形を持っています。
+
+| 欄 | 道具 |
+|---|---|
+| MULT・FB・DM・DC・モジュレータの TL | `estimate/modfit.py`、`estimate/b0fit.py` |
+| AM・VIB | `estimate/lfofit.py`、`estimate/switchread.py lfo`・`lfodecay` |
+| キャリアの KSL | `analysis/kslswitch.py`、`estimate/switchread.py cksl` |
+| キャリアの AR・KSR | `estimate/arfit.py`、`estimate/arfreeze.py`、`estimate/switchread.py ar` |
+| キャリアの DR・SL | `estimate/drfit.py`、`estimate/drfreeze.py`、`estimate/drearly.py`・`estimate/drmatch.py`、`estimate/slfreeze.py`、`estimate/stageprobe.py` |
+| キャリアの RR・EGT | `estimate/rrfit.py`、`estimate/switchread.py rr`・`rel` |
+| モジュレータのエンベロープと KSL | `estimate/modfit.py romeg`・`romksl`、`estimate/modrrfit.py`、`estimate/modstage.py`、`estimate/modksltl.py`、`estimate/switchread.py mdecay` |
+| 残りの欄を、内蔵音色との波形の比べで選ぶ | `estimate/voicefit.py fit`・`sweep`、`estimate/widescan.py` |
+| 音の頭 | `analysis/headprobe.py`、`estimate/headhit.py`、`estimate/modelhead.py`、`estimate/headfit.py` |
+| 残った候補を、欄ごとにその欄が効く区間で比べ直す | `estimate/race.py` |
+| 同じに聞こえる値の組 | `estimate/samesound.py`、`estimate/pairdiff.py ties` |
+| リズム | `analysis/rhythmavg.py`、`analysis/rhythmrise.py`、`analysis/rhythmphase.py`、`analysis/rhythmksl.py`、`analysis/rhythmlines.py`、`estimate/bdhit.py`、`estimate/headfit.py` |
+
+使い方は、各ファイルの先頭の説明にあります。使う順番と台の使い分け、まとまりごとに決まった欄の数は [再現の手順](../doc/procedure.md) の 5 章にあります。ここに挙げた道具を一続きに回して、今の表を作り直したことはありません（**未検証**）。
