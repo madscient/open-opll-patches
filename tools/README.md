@@ -31,7 +31,7 @@ NukedEngine は Nuked-OPLL（GPL-2.0）を含みます。この道具は DLL を
 py -m unittest discover -s tests -v
 ```
 
-50 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
+55 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
 
 ## 道具の地図
 
@@ -96,6 +96,7 @@ py harness/vgm2wav.py song.vgm out.wav --engine ../NukedEngine/build/bin/Release
 | `estimate/voicefit.py check` | 推定した値のユーザー音色と内蔵音色を同じ曲で鳴らし、波形を比べて合否を出す |
 | `estimate/pairdiff.py record`・`now` | 内蔵音色とユーザー音色を対にして続けて鳴らし、引き算で細かい違いを見る |
 | `estimate/recheck.py` | 台を替えたときに、前の台で決めた値が今の台でも合うかを短く確かめる |
+| `estimate/slcheck.py` | 上の 2 つで見えない、深い C.SL（13〜15）を決める・確かめる |
 
 **`voicefit.py check`**
 
@@ -128,6 +129,17 @@ py estimate/pairdiff.py limit --from ym2413b_limit.json ymf281_limit.json ym2423
 ```
 - `solve`・`ties`・`table` は、録音の平均と模型の波形を、波形の相関とエンベロープの重なりの両方で揃えてから比べます（同じ波形が続く音で、1 周期ずれて揃わないように）
 
+**`slcheck.py`**
+
+```
+py estimate/slcheck.py --values estimate/values/ym2423.json --patch 11 --port RE1:OPLLX@2 --device DUO --out sl11.wav --hold 1.0 --json sl11.json
+py estimate/slcheck.py --values estimate/values/ym2423.json --patch 11 --port RE1:OPLLX@2 --device DUO --out sl11t.wav --hold 1.0 --truth 14
+```
+
+- 内蔵音色と、C.SL だけを 13・14・15 にした写しを同じ曲に並べ、キャリアの周波数の線だけを、音ごとの位相を揃えて平均して読みます。出力: 録音、画面に段の大きさ・消える時間・写しごとの距離と答え、`--json` で `regimage.py apply` の読む結果
+- 答えを出すのは、合う写しが 1 つだけで、写しどうしも見分けられた録音だけです。決まらなければ理由を出し、終了コード 1 で終わります
+- `--truth 14` は、内蔵音色の代わりに、C.SL を 14 にしたユーザー音色を的にします（道具の確かめ）
+
 ### 表を作る
 
 **`estimate/regimage.py`**
@@ -140,7 +152,7 @@ py estimate/regimage.py apply estimate/values/ym2413b.json c1.json
 ```
 
 - `dump`: 8 バイトを画面に出します。`readme`: README の表を書き換えます（表は手で直しません）。`export`: チップごとの JSON を書きます（形は `data/README.md`）
-- `apply`: `voicefit.py` の結果（fit・check の JSON）を値のファイルに書き戻します
+- `apply`: `voicefit.py`（fit・check）と `slcheck.py` の結果の JSON を、値のファイルに書き戻します
 
 ### 推定する
 
@@ -152,7 +164,7 @@ py estimate/regimage.py apply estimate/values/ym2413b.json c1.json
 | AM・VIB | `estimate/lfofit.py`、`estimate/switchread.py lfo`・`lfodecay` |
 | キャリアの KSL | `analysis/kslswitch.py`、`estimate/switchread.py cksl` |
 | キャリアの AR・KSR | `estimate/arfit.py`、`estimate/arfreeze.py`、`estimate/switchread.py ar` |
-| キャリアの DR・SL | `estimate/drfit.py`、`estimate/drfreeze.py`、`estimate/drearly.py`・`estimate/drmatch.py`、`estimate/slfreeze.py`、`estimate/stageprobe.py` |
+| キャリアの DR・SL | `estimate/drfit.py`、`estimate/drfreeze.py`、`estimate/drearly.py`・`estimate/drmatch.py`、`estimate/slfreeze.py`、`estimate/stageprobe.py`、深い SL は `estimate/slcheck.py` |
 | キャリアの RR・EGT | `estimate/rrfit.py`、`estimate/switchread.py rr`・`rel` |
 | モジュレータのエンベロープと KSL | `estimate/modfit.py romeg`・`romksl`、`estimate/modrrfit.py`、`estimate/modstage.py`、`estimate/modksltl.py`、`estimate/switchread.py mdecay` |
 | 残りの欄を、内蔵音色との波形の比べで選ぶ | `estimate/voicefit.py fit`・`sweep`、`estimate/widescan.py` |
