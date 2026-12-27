@@ -31,7 +31,7 @@ NukedEngine は Nuked-OPLL（GPL-2.0）を含みます。この道具は DLL を
 py -m unittest discover -s tests -v
 ```
 
-89 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
+93 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
 
 ## 道具の地図
 
@@ -168,6 +168,22 @@ py estimate/regimage.py apply estimate/values/ym2413b.json c1.json
 - `dump`・`readme`・`export` は、値のファイルの値をそのまま 8 バイトにします。MULT の 11・13・15 だけは 10・12・14 に揃えます
 - `dump`: 8 バイトを画面に出します。`readme`: README の表を書き換えます（表は手で直しません）。`export`: チップごとの JSON を書きます（形は `data/README.md`）
 - `apply`: `voicefit.py`（fit・check）と `slcheck.py` の結果の JSON を、値のファイルに書き戻します
+
+**`estimate/voicefiles.py`** — エミュレータが読む音色ファイルを、`data/` の表から書き出します。
+
+```
+py estimate/voicefiles.py data voices
+```
+
+| 書き出すファイル | 使う所 | 中身 |
+|---|---|---|
+| `y8960_opll_voices.bin` | blueMSX+ の Y8960（OPLLEX） | 576 バイト。YM2413・YM2423・YMF281・VRC7 の順の 4 バンク |
+| `mame-opll-instruments.zip` | MAME | チップごとに 144 バイトのファイルが 1 つ（`ym2413`・`ym2423`・`ymf281`・`ds1001`。`ds1001` は VRC7）と、使い方の説明 |
+
+- 1 チップ分は 18 音色 × 8 バイトで、1〜15 番、BD、HH/SD、TOM/CYM の順です
+- どちらも、実チップの録音（VRC7 はエミュレータの描画）から推定した値です。ROM のダンプではありません。MAME はダンプのチェックサムと違うという警告を出します
+- VRC7 にはリズムが無いので、VRC7 の分のリズムの 3 組には、ほかの 3 チップで測った値を入れています
+- blueMSX+ 用だけは、HH/SD の組の 01h に、HH の VIB と MULT を写しています。blueMSX+ のコアは、スネアの音程を SD の側の VIB と MULT から作るためです。`data/` の表では、この 2 つは音に使われない欄なので 0 です
 
 ### 推定する
 
