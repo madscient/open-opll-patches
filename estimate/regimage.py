@@ -6,8 +6,9 @@
     py estimate/regimage.py export OUTDIR V.json [V.json ...]
 
 values は {番号: {欄: 値 | 候補の並び | null}}。候補の並びは「音で区別できない」か「まだ絞れていない」値、null は測れていない欄。
-dump は、音で区別できない値の中で、8 バイトを 00h から順に比べて最も小さいものを選ぶ（区別できない値の中で 8 バイトが最も小さいものを選ぶ規則）。欄はそれぞれ別のビットなので、欄ごとに
-最も小さい値を取ればよい。ほかの欄の値で効かなくなる欄（INERT）は 0 にする。絞れていない欄のある音色には、その欄の名前を付けて出す。
+dump・readme・export は、音で区別できない値の中で、8 バイトを 00h から順に比べて最も小さいものを選ぶ（区別できない値の中で 8 バイトが最も小さいものを選ぶ規則）。欄はそれぞれ別のビットなので、
+欄ごとに最も小さい値を取ればよい。絞れていない欄のある音色には、その欄の名前を付けて出す。鳴らし通した音では効かない欄（INERT。SL 0 の音色の DR など）も、音の途中でその音色に替えたときには効くので、
+values の値のまま書く。
 apply は voicefit.py fit の結果の groups（sweep の結果なら、振った欄と区別できない組）を values に書き戻す。区別できない組は、values で前に狭まっていた値と重なるものだけを使う。的と区別できない組（例えば AR と KSR）が複数あれば、8 バイトで最も小さい組の値を
 欄に入れ、残りの組は音色の "ties" に [[欄, …], [[値, …], …]] の形で残す（欄ごとに最小を取ると、区別できない組に無い値の組み合わせになりうる）。
 check の結果を渡すと、合っていれば、まだ候補の並びで残っている欄のうち、1 段ずらすと外れた欄をその値に決める。
@@ -26,14 +27,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "analysis"))
 import opllpatch as op  # noqa: E402
 
-# 音で区別できない組の規則。(欄の値を見る関数, 0 にする欄)。MULT の 11・13・15 は 10・12・14 と同じ倍率
+# 鳴らし通した音で区別できない組の規則。(欄の値を見る関数, 0 にする欄)。MULT の 11・13・15 は 10・12・14 と同じ倍率で、こちらは音の途中で替えても同じ
 INERT = [(lambda v, o: v[f"{o}.SL"] == 0, "DR"), (lambda v, o: v[f"{o}.DR"] == 0 and v[f"{o}.EG"] == 0 and v[f"{o}.RR"] == 0, "SL")]
 MULT_SAME = {11: 10, 13: 12, 15: 14}
 CHECK_OK = 1.5                       # voicefit.ACCEPT の実チップの値
 
 
-def smallest(entry):
-    """(8 バイトに直す値, 絞れていない欄の名前)"""
+def smallest(entry, inert=INERT):
+    """(鳴らし通した音で同じ値の中で最も小さいもの, 絞れていない欄の名前)。inert は、鳴らし通した音では効かない欄の規則"""
     v, loose = {}, []
     for name in op.FIELDS:
         x = entry.get(name)
@@ -42,12 +43,17 @@ def smallest(entry):
         v[name] = 0 if x is None else (min(x) if isinstance(x, list) else x)
     for o in ("M", "C"):
         v[f"{o}.ML"] = MULT_SAME.get(v[f"{o}.ML"], v[f"{o}.ML"])
-        for test, field in INERT:
+        for test, field in inert:
             if test(v, o) and not any(f"{o}.{n}" in loose for n in ("SL", "DR", "EG", "RR") if n != field):
                 v[f"{o}.{field}"] = 0
                 if f"{o}.{field}" in loose:
                     loose.remove(f"{o}.{field}")
     return v, loose
+
+
+def image(entry):
+    """(表に書き、チップに書き込む値, 絞れていない欄の名前)。音の途中で音色を替えると、鳴らし通した音では効かない欄も効くので、INERT の規則で 0 にしない"""
+    return smallest(entry, ())
 
 
 def order(values):
@@ -61,7 +67,7 @@ def dump(paths):
         print(f"{Path(path).stem}")
         done = 0
         for k in order(values):
-            v, loose = smallest(values[k])
+            v, loose = image(values[k])
             done += not loose and "check" in values[k] and values[k]["check"] <= CHECK_OK
             ties = sorted({n for names, _ in values[k].get("ties", []) for n in names})
             print(f"  {k:>2s}: " + " ".join(f"{b:02X}" for b in op.encode(v)) + (f"   未定: {', '.join(loose)}" if loose else "")
@@ -167,7 +173,7 @@ def label(name):
 
 def state_of(entry):
     """(8 バイト, 状態の名前, 未定の欄, 同じに聞こえる値のある欄)。README の表と export で同じ判定を使う"""
-    v, loose = smallest(entry)
+    v, loose = image(entry)
     ties = sorted({n for names, _ in entry.get("ties", []) for n in names})
     if loose:
         state = "未定"
@@ -230,7 +236,7 @@ def rhythm_table(path):
     values = json.loads(Path(path).read_text(encoding="utf-8"))
     out = ["| 組 | 00h | 01h | 02h | 03h | 04h | 05h | 06h | 07h |", "|---|---|---|---|---|---|---|---|---|"]
     for k in order(values):
-        v, loose = smallest(values[k])
+        v, loose = image(values[k])
         if loose:
             raise SystemExit(f"{path} {k}: 未定の欄がある: {', '.join(loose)}")
         out.append(f"| {k} | " + " | ".join(f"`{b:02X}`" for b in op.encode(v)) + " |")

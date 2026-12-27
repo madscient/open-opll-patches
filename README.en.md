@@ -19,6 +19,7 @@ The main goal is reproducibility: anyone following the same procedure should be 
 - What is obtained here is an equivalence class of user-patch representations that are acoustically indistinguishable, together with a representative value. It is not necessarily the value stored in ROM.
 - VRC7 results are reference results based on emulator rendering, as no environment for playing a real VRC7 chip is available.
 - The values are derived from recordings of the chips being played and the tools in this repository, except that 28 YM2413B fields were decided with older tools or one-off readings not included in this repository, and the VRC7 values are derived from emulator rendering rather than recordings of a real chip. Existing patch tables were not copied, and the tools were not tuned while looking at them.
+- The experimental report (`doc/evaluation.en.md`) describes the values as they were before 40 patches were re-determined using notes whose patch number is changed while they sound. The evaluation results for the current values are in section 7 of `doc/procedure.md` (Japanese).
 
 ## License
 

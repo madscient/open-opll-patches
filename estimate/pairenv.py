@@ -79,20 +79,23 @@ def score(rows, length):
 
 
 def takes_of(recs, patches, length=None):
-    """録音を読み、{(番号, 高さ): 対の並び}・{番号: 値}・長さ・内蔵どうしか。同じ番号を違う値で録った録音は混ぜない"""
-    takes, used, null = {}, {}, None
+    """録音を読み、{(番号, 高さ): 対の並び}・{番号: 値}・長さ・内蔵どうしか。同じ番号を違う値で録った録音や、始めの音色の違う録音は混ぜない"""
+    takes, used, null, begun = {}, {}, None, []
     for rec in recs:
         meta = json.loads(Path(rec).with_suffix(".notes.json").read_text(encoding="utf-8"))
         if length and meta["length"] != length:
             continue
         length = meta["length"]
         null = bool(meta.get("null")) if null is None else null
+        begun.append(meta.get("first"))
+        if begun[0] != begun[-1]:
+            raise SystemExit(f"{rec}: started from another voice than the other recordings")
         if bool(meta.get("null")) != null:
             raise SystemExit(f"{rec}: built-in vs built-in recordings and built-in vs user recordings are mixed")
         for k in patches:
             if str(k) in meta["voices"] and used.setdefault(k, meta["voices"][str(k)]) != meta["voices"][str(k)]:
                 raise SystemExit(f"{rec}: patch {k} was recorded with other values than in the other recordings")
-        for key, v in p.load(rec, length, meta["plan"]).items():
+        for key, v in p.load(rec, length, meta["plan"], (meta.get("first") or (0, 0.0))[1]).items():
             if key[0] in patches:
                 takes.setdefault(key, []).extend(v)
     return takes, used, length, bool(null)

@@ -4,60 +4,45 @@
  "patches": [
   {
    "number": 1,
-   "registers": "42 21 1A 07 A0 67 00 16",
+   "registers": "42 21 1A 07 FF 67 00 16",
    "status": "confirmed",
    "same_sounding": [
-    "M.AR",
     "M.KR"
    ],
    "undetermined": [],
-   "check_db": -0.4
+   "check_db": 0.4
   },
   {
    "number": 2,
-   "registers": "00 10 45 01 F6 83 82 D3",
+   "registers": "00 10 45 01 F6 83 80 F3",
    "status": "confirmed",
-   "same_sounding": [
-    "C.SL",
-    "M.EG",
-    "M.RR"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": -0.9
+   "check_db": -2.0
   },
   {
    "number": 3,
-   "registers": "13 01 96 00 E2 D3 11 C4",
+   "registers": "13 01 96 00 F2 D3 11 F4",
    "status": "confirmed",
-   "same_sounding": [
-    "C.SL",
-    "M.AR"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": 0.2
+   "check_db": -0.3
   },
   {
    "number": 4,
    "registers": "11 41 0B 0F A8 64 70 10",
    "status": "confirmed",
-   "same_sounding": [
-    "M.AR"
-   ],
+   "same_sounding": [],
    "undetermined": [],
    "check_db": -0.3
   },
   {
    "number": 5,
-   "registers": "02 21 1E 06 A0 76 00 28",
+   "registers": "12 21 1E 06 E1 76 00 28",
    "status": "confirmed",
-   "same_sounding": [
-    "M.AR",
-    "M.KR",
-    "M.RR",
-    "M.SL"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": -1.0
+   "check_db": -0.2
   },
   {
    "number": 6,
@@ -69,11 +54,11 @@
   },
   {
    "number": 7,
-   "registers": "01 41 1B 07 84 80 10 00",
+   "registers": "01 41 1B 07 84 83 10 00",
    "status": "confirmed",
    "same_sounding": [],
    "undetermined": [],
-   "check_db": -0.0
+   "check_db": -0.1
   },
   {
    "number": 8,
@@ -85,24 +70,19 @@
   },
   {
    "number": 9,
-   "registers": "41 41 07 03 B5 70 51 00",
+   "registers": "41 41 07 03 C5 77 51 00",
    "status": "confirmed",
-   "same_sounding": [
-    "M.AR"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": -1.1
+   "check_db": -1.7
   },
   {
    "number": 10,
-   "registers": "16 01 5E 07 F2 F3 E0 C3",
+   "registers": "16 01 5E 07 F2 F3 F0 F3",
    "status": "confirmed",
-   "same_sounding": [
-    "C.SL",
-    "M.SL"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": -0.3
+   "check_db": -0.5
   },
   {
    "number": 11,
@@ -114,39 +94,35 @@
   },
   {
    "number": 12,
-   "registers": "17 81 24 07 F8 F0 22 03",
+   "registers": "17 81 24 07 F8 F8 22 03",
    "status": "confirmed",
    "same_sounding": [],
    "undetermined": [],
-   "check_db": -0.1
+   "check_db": 0.1
   },
   {
    "number": 13,
-   "registers": "15 64 00 00 FF F3 70 D5",
-   "status": "check_failed",
-   "same_sounding": [
-    "C.SL"
-   ],
+   "registers": "15 64 00 00 FF F3 70 F5",
+   "status": "confirmed",
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": 2.0
+   "check_db": 0.6
   },
   {
    "number": 14,
    "registers": "0E 31 03 07 FC E3 3F FC",
-   "status": "check_failed",
+   "status": "confirmed",
    "same_sounding": [],
    "undetermined": [],
-   "check_db": 1.6
+   "check_db": -0.8
   },
   {
    "number": 15,
-   "registers": "0A 21 00 07 B0 84 00 C5",
+   "registers": "0A 21 00 07 BF 84 00 F5",
    "status": "check_failed",
-   "same_sounding": [
-    "C.SL"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": 15.7
+   "check_db": 9.5
   }
  ]
 }

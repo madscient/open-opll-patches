@@ -50,7 +50,7 @@ class JudgeTest(unittest.TestCase):
 class OrderTest(unittest.TestCase):
     def test_each_side_goes_first_in_half_of_the_pairs(self):
         values = {str(k): [[0] * 8, []] for k in (1, 2, 3)}
-        with mock.patch.object(p.ri, "smallest", lambda v: (dict(p.MARK), [])):
+        with mock.patch.object(p.ri, "smallest", lambda v, inert=(): (dict(p.MARK), [])):
             for pairs, length in ((4, "L"), (10, "S")):
                 _, plan = p.song(values, [1, 2, 3], [1, 3, 5, 7], pairs, length)
                 first = {}
@@ -60,6 +60,57 @@ class OrderTest(unittest.TestCase):
                 self.assertEqual(len(first), 12)
                 for key, v in first.items():
                     self.assertEqual(sum(min(q)[1] for q in v.values()), pairs // 2, key)
+
+
+class SwitchTest(unittest.TestCase):
+    """内蔵音色 13 で鳴らし始め、60ms 後に 3 番か、その値のユーザー音色へ替える曲"""
+    VALUES = {"3": dict(p.MARK, **{"C.DR": 7, "C.SL": 0, "C.RR": 0})}
+
+    def song(self, **more):
+        with mock.patch.object(p.mf, "write_events", lambda events, end: events):
+            events, plan = p.song(self.VALUES, [3], [4], 4, "S", **more)
+        return events, [q for q in plan if q[0]]
+
+    def last(self, events, reg, at):
+        """その時刻までにレジスタに書いた最後の値"""
+        return [v for t, r, v in events if r == reg and t <= at][-1]
+
+    def test_both_sides_change_by_one_write_at_the_same_delay(self):
+        events, plan = self.song(first=(13, 0.06))
+        self.assertEqual(len(plan), 8)
+        for k, b, rom, i, t in plan:
+            at = round(t * p.mf.R)
+            on = at - round(0.06 * p.mf.R)
+            self.assertEqual(self.last(events, 0x30, at - 100), 0xD0)
+            self.assertTrue(any(r == 0x20 and v & 0x10 and abs(q - on) <= 1 for q, r, v in events))
+            during = [(r, v) for q, r, v in events if on + 1 < q <= at + 1]
+            self.assertEqual(during, [(0x30, 0x30 if rom else 0x00)])
+
+    def test_the_voice_is_written_as_it_stands_in_the_table(self):
+        for more in ({"first": (13, 0.06)}, {}):
+            events, plan = self.song(**more)
+            self.assertEqual({self.last(events, 5, round(q[4] * p.mf.R)) for q in plan}, {0xF7})
+
+    def test_pairs_stay_on_the_same_phase_of_the_envelope_clock(self):
+        _, plan = self.song(first=(13, 0.06))
+        for i in range(4):
+            a, b = sorted(q[4] for q in plan if q[3] == i)
+            step = (b - a) * p.mf.RATE / p.vf.EG_TICK
+            self.assertAlmostEqual(step, round(step), delta=0.01)
+            self.assertGreater(b - a, 0.06 + p.TAKES["S"][1] + 0.1)
+
+
+class KeepHiddenTest(unittest.TestCase):
+    """鳴らし通した音で選んだ値を書き戻すとき、その音では効かない欄を、今の値から消さない"""
+    NOW = dict(p.MARK, **{"M.DR": 9, "M.SL": 0, "M.EG": 0, "M.RR": 3, "C.DR": 5, "C.SL": 4, "C.EG": 0, "C.RR": 6})
+
+    def test_a_side_that_sounds_the_same_keeps_its_hidden_fields(self):
+        best = dict(self.NOW, **{"M.DR": 0, "M.TL": 9, "C.RR": 7})
+        self.assertEqual(p.keep_hidden(best, self.NOW), dict(self.NOW, **{"M.TL": 9, "C.RR": 7}))
+
+    def test_a_side_that_sounds_different_is_taken_as_found(self):
+        best = dict(self.NOW, **{"M.DR": 0, "M.RR": 4})
+        self.assertEqual(p.keep_hidden(best, self.NOW), best)
 
 
 if __name__ == "__main__":

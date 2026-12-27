@@ -1,6 +1,6 @@
 """内蔵音色と、今の値のユーザー音色を、実チップで 1 対ずつ鳴らして引き、残った差から、本当の値を探す。
 
-    py estimate/pairdiff.py record --values V.json --patch K[,K...] --port P --device N --out REC.wav [--length S|L] [--pairs 10] [--blocks 0,...,7] [--null]
+    py estimate/pairdiff.py record --values V.json --patch K[,K...] --port P --device N --out REC.wav [--length S|L] [--pairs 10] [--blocks 0,...,7] [--null] [--first K@S]
     py estimate/pairdiff.py now    --values V.json --patch K[,K...] --rec REC.wav [REC2.wav ...]
     py estimate/pairdiff.py table  --values V.json --patch K --rec ... [--at FIELD=V,...] [--grid "FIELD=RANGE ..."]
     py estimate/pairdiff.py solve  --values V.json --patch K[,K...] --rec ... [--out DIR]
@@ -14,6 +14,7 @@ env と limit は pairenv.py にある（説明もそこ）。env は、短い�
 
 apply は、ties（模型どうしの chip には samesound.py exact）の結果を values に書く。値は 8 バイトが最も小さいもの。"ties" には、同じ組の中で、音で区別できない組の規則で
 最も小さい値に移らない違いのある欄の名前を [[[欄, …], [[最小の値, …], [録音に最も近い値, …]]]] の形で残す（README の「同じに聞こえる値の中で最小」に出る）。
+ただし DR・SL・EGT・RR は、見つけた値が、鳴らし通した音で今の値と同じなら、今の値を残す（鳴らし通した音では効かない欄の値は、hiddeneg.py で決めたもの）。
 
 内蔵音色とユーザー音色を別々に模型と比べると、RE1 の台で乗る小さな段差（模型に無い。step_shape）や経路の癖が残り、静かな頭にだけ出る欄（キャリアが立ち上がる前に終わる
 モジュレータの AR・DR など）が見えない。同じチップの 2 音を引けば、どちらも消える。対の 2 音は、エンベロープの刻みの同じ所（EG_TICK の整数倍の間隔）で鳴らし、
@@ -25,6 +26,8 @@ solve は、外れの大きい高さで、モジュレータとキャリアの�
 ties は、差の消えた値のまわりで、録音と矛盾しない値を全部出し、そのうち 8 バイトが最も小さいものを選ぶ。短い音と長い音の録音を両方渡す。
 矛盾は、share の β が 1 から SIGMA 倍の誤差（と SLOP）より離れていること。小さい値に移ったら、そこからまた探す。
 --null は、対の 2 音とも内蔵音色にする（誤検出の率を測る対照。読む側は、2 音目をユーザー音色の位置として同じに数える）。
+--first 13@0.06 は、対の 2 音とも内蔵音色 13 で鳴らし始め、0.06 秒後に、的の内蔵音色と、その値のユーザー音色に替える（どちらも 30h の書き込み 1 回）。音の途中で替えたときの音まで同じかを見る。
+区間は替えた時から数える。読むのは env と specdiff.py だけ（ほかは模型のキーオンの音と比べるので使えない）。
 見つけた値は、その値のユーザー音色で対を録り直して、now で差が消えることを確かめてから使う。模型に描かせるのはユーザー音色だけ。
 """
 import argparse
@@ -70,9 +73,11 @@ MARKS = 8
 MARK = dict({n: 0 for n in op.FIELDS}, **{"M.TL": 63, "C.ML": 1, "C.AR": 15, "C.EG": 1, "C.RR": 15})
 
 
-def song(values, patches, blocks, pairs, length, null=False):
-    """(曲, [(番号, 高さ, 内蔵音色の位置か, 対の番号, 予定のキーオン)])。null なら、ユーザー音色の位置の音も内蔵音色で鳴らす"""
+def song(values, patches, blocks, pairs, length, null=False, first=None):
+    """(曲, [(番号, 高さ, 内蔵音色の位置か, 対の番号, 予定のキーオン)])。null なら、ユーザー音色の位置の音も内蔵音色で鳴らす。first は (始めの内蔵音色, 替えるまでの秒数) で、付けると予定のキーオンの代わりに替える時刻を返す"""
     ticks, hold, edges = TAKES[length]
+    before, lead = first or (None, 0.0)
+    ticks += int(np.ceil(lead * mf.RATE / vf.EG_TICK))
     lo, hi = mf.FNUM & 0xFF, mf.FNUM >> 8
     kill = op.encode(vf.KILL)
     rng = np.random.default_rng(11)
@@ -87,19 +92,20 @@ def song(values, patches, blocks, pairs, length, null=False):
         plan.append((0, 7, False, 0, at(KEY) / mf.R))
         t += 0.15
     # 頭の形が音ごとに入れ替わる音色があり、全部の対が同じ順だと、順の違いが音色の違いに見える。どちらを先に鳴らすかは半分ずつにする
-    first = {(k, b): rng.permutation([True] * ((pairs + 1) // 2) + [False] * (pairs // 2)) for k in patches for b in blocks}
+    order = {(k, b): rng.permutation([True] * ((pairs + 1) // 2) + [False] * (pairs // 2)) for k in patches for b in blocks}
     for i in range(pairs):
         for k in patches:
-            regs = op.encode(ri.smallest(values[str(k)])[0])
+            regs = op.encode(ri.image(values[str(k)])[0])
             for b in blocks:
-                for rom in ((True, False) if first[k, b][i] else (False, True)):
+                for rom in ((True, False) if order[k, b][i] else (False, True)):
                     at = lambda s: round((t + s) * mf.R)     # noqa: E731,B023
                     ev += [(at(0), 0x30, 0x0F)] + [(at(0), r, v) for r, v in enumerate(kill)] + [(at(0), 0x10, lo), (at(0), 0x20, (7 << 1) | hi)]
                     ev += [(at(KILL_ON), 0x20, 0x10 | (7 << 1) | hi), (at(KILL_OFF), 0x20, (7 << 1) | hi)]
                     # 内蔵音色の音でも、ユーザー音色のレジスタに同じ値を書き、書き込みの並びを揃える
-                    ev += [(at(SETUP), r, v) for r, v in enumerate(regs)] + [(at(SETUP), 0x20, (b << 1) | hi), (at(SETUP), 0x30, k << 4 if rom or null else 0x00)]
-                    ev += [(at(KEY), 0x20, 0x10 | (b << 1) | hi), (at(KEY + hold), 0x20, (b << 1) | hi)]
-                    plan.append((k, b, rom, i, at(KEY) / mf.R))
+                    ev += [(at(SETUP), r, v) for r, v in enumerate(regs)] + [(at(SETUP), 0x20, (b << 1) | hi), (at(SETUP), 0x30, before << 4 if first else k << 4 if rom or null else 0x00)]
+                    ev += [(at(KEY), 0x20, 0x10 | (b << 1) | hi)] + ([(at(KEY + lead), 0x30, k << 4 if rom or null else 0x00)] if first else [])
+                    ev += [(at(KEY + lead + hold), 0x20, (b << 1) | hi)]
+                    plan.append((k, b, rom, i, at(KEY + lead) / mf.R))
                     t += ticks * vf.EG_TICK / mf.RATE
                 t += rng.random() * vf.EG_TICK / mf.RATE
     return mf.write_events(ev + [(round((t + 0.1) * mf.R), 0x0F, 0x00)], t + 0.2), plan
@@ -185,13 +191,14 @@ def register(rec, model, period, win):
     return top if scores[top] > scores[fine] + ENV_GAIN else fine
 
 
-def load(rec, length, plan):
+def load(rec, length, plan, lead=0.0):
+    """{(番号, 高さ): [(内蔵, ユーザー)]}。lead は、plan の時刻がキーオンより何秒後か（record --first）"""
     wav = Path(rec)
     late = wav.with_suffix(".late.json")
     hold = TAKES[length][1]
     if late.exists():
         bad = np.array([t for t, ms in json.loads(late.read_text(encoding="utf-8")) if ms > vf.LATE_KEY] or [-1.0])
-        lost = {tuple(p[:2]) + (p[3],) for p in plan if p[0] and min(np.abs(bad - p[4]).min(), np.abs(bad - p[4] - hold).min()) < 1e-3}
+        lost = {tuple(p[:2]) + (p[3],) for p in plan if p[0] and min(np.abs(bad - p[4] - at).min() for at in (-lead, 0.0, hold)) < 1e-3}
         plan = [p for p in plan if tuple(p[:2]) + (p[3],) not in lost]
     x = mh.read_chip(wav)
     total = np.concatenate([[0.0], np.cumsum(vf.highpass(x, mh.RATE) ** 2)])
@@ -470,10 +477,13 @@ def run_ties(args, name, patches, values):
             takes = {}
             for rec in args.rec:
                 meta = json.loads(Path(rec).with_suffix(".notes.json").read_text(encoding="utf-8"))
-                # 今の値で録った録音だけを使う。長い音は、頭の欄だけが後で替わったものなら、その値を基にして読む
-                if meta["length"] != length or str(k) not in meta["voices"] or (length == "S" and meta["voices"][str(k)] != now):
+                if meta["length"] != length or str(k) not in meta["voices"]:
                     continue
-                voice = meta["voices"][str(k)]
+                # 今の値と、鳴らし通した音で同じ値で録った録音だけを使う。長い音は、頭の欄だけが後で替わったものなら、その値を基にして読む
+                sung = ri.smallest(meta["voices"][str(k)])[0]
+                if length == "S" and sung != now:
+                    continue
+                voice = sung
                 for key, v in load(rec, length, meta["plan"]).items():
                     if key[0] == k:
                         takes.setdefault(key, []).extend(v)
@@ -497,6 +507,16 @@ def run_ties(args, name, patches, values):
     return 0
 
 
+def keep_hidden(best, now):
+    """best の DR・SL・EGT・RR を、鳴らし通した音で now と同じ側だけ now の値にする"""
+    out, same = dict(best), ss.plain(now)
+    for o in "MC":
+        names = [f"{o}.{n}" for n in ("DR", "SL", "EG", "RR")]
+        if all(same[f] == best[f] for f in names):
+            out.update({f: now[f] for f in names})
+    return out
+
+
 def apply(args, name, patches, values):
     path = Path(args.values)
     for k in patches:
@@ -512,6 +532,7 @@ def apply(args, name, patches, values):
         near = found.get("nearest") or best
         loose = sorted({f for v in group for f in op.FIELDS if ri.smallest(ss.plain(v))[0][f] != best[f]}, key=list(op.FIELDS).index)
         entry = values[str(k)]
+        best = keep_hidden(best, ri.image(entry)[0])
         change = {f: (entry[f], best[f]) for f in op.FIELDS if entry[f] != best[f]}
         entry.update({f: best[f] for f in op.FIELDS})
         entry.pop("ties", None)
@@ -546,6 +567,7 @@ def main(argv=None):
     ap.add_argument("--at", default="", help="table で、格子の基にする値")
     ap.add_argument("--gain", type=float, default=mh.PAIR_GAIN)
     ap.add_argument("--null", action="store_true", help="record で、対の 2 音とも内蔵音色にする")
+    ap.add_argument("--first", metavar="K@S", help="record で、内蔵音色 K で鳴らし始め、S 秒後に的の音色へ替える")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--shown", type=int, default=16)
     args = ap.parse_args(argv)
@@ -561,11 +583,12 @@ def main(argv=None):
     blocks = [int(b) for b in args.blocks.split(",")]
     name = Path(args.values).stem
     if args.cmd == "record":
-        sg, plan = song(values, patches, blocks, args.pairs, args.length, args.null)
+        first = (int(args.first.split("@")[0]), float(args.first.split("@")[1])) if args.first else None
+        sg, plan = song(values, patches, blocks, args.pairs, args.length, args.null, first)
         wav = Path(args.out)
         wav.parent.mkdir(parents=True, exist_ok=True)
-        used = {str(k): ri.smallest(values[str(k)])[0] for k in patches}
-        wav.with_suffix(".notes.json").write_text(json.dumps({"plan": plan, "length": args.length, "voices": used, "null": args.null}), encoding="utf-8")
+        used = {str(k): ri.image(values[str(k)])[0] for k in patches}
+        wav.with_suffix(".notes.json").write_text(json.dumps({"plan": plan, "length": args.length, "voices": used, "null": args.null, "first": first}), encoding="utf-8")
         mf.record_if_needed(sg, wav, args.port, args.device)
         print(f"{wav}: {len(plan)} notes, {sg.time / mf.R:.0f} s")
         return 0
@@ -582,6 +605,8 @@ def main(argv=None):
     for rec in args.rec:
         meta = json.loads(Path(rec).with_suffix(".notes.json").read_text(encoding="utf-8"))
         length = meta["length"]
+        if meta.get("first"):
+            raise SystemExit(f"{rec}: recorded with --first; only env and specdiff.py read it")
         if not any(str(k) in meta["voices"] for k in patches):
             continue
         for k in patches:

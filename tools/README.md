@@ -31,7 +31,7 @@ NukedEngine は Nuked-OPLL（GPL-2.0）を含みます。この道具は DLL を
 py -m unittest discover -s tests -v
 ```
 
-55 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
+89 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
 
 ## 道具の地図
 
@@ -97,6 +97,7 @@ py harness/vgm2wav.py song.vgm out.wav --engine ../NukedEngine/build/bin/Release
 | `estimate/pairdiff.py record`・`now` | 内蔵音色とユーザー音色を対にして続けて鳴らし、引き算で細かい違いを見る |
 | `estimate/recheck.py` | 台を替えたときに、前の台で決めた値が今の台でも合うかを短く確かめる |
 | `estimate/slcheck.py` | 上の 2 つで見えない、深い C.SL（13〜15）を決める・確かめる |
+| `estimate/specdiff.py` | 音の途中で音色を替えた対（`pairdiff.py record --first`）を、短い窓の振幅スペクトルで比べる |
 
 **`voicefit.py check`**
 
@@ -116,7 +117,9 @@ py estimate/pairdiff.py now --values estimate/values/ym2413b.json --patch 1,2,3 
 ```
 
 - `record` は、内蔵音色とユーザー音色を、エンベロープの刻みの同じ位置で 1 対ずつ鳴らす曲を作って録ります。短い音（`S`、0.18 秒）は既定で 10 対・ブロック 0〜7 です
+- ユーザー音色には、値のファイルの値をそのまま書きます
 - `--null` を付けると、対の 2 音とも内蔵音色にします（偶然の差の大きさを測る対照）
+- `--first 13@0.06` を付けると、2 音とも内蔵音色 13 で鳴らし始め、0.06 秒後に的の音色に替えます。読むのは `specdiff.py` と `env` だけです
 - `now` は、高さ × 区間ごとの差の大きさと雑音を出し、「差が残る」所を数えます。判定の線は [再現の手順](../doc/procedure.md) の 6.2
 - `solve`・`ties` は、残った差を模型の差と比べて値を探します
 - `env` は、同じ録音を短い時間の窓ごとの大きさの比で読み、エンベロープの小さな違いを探します。`--null-rec` に内蔵音色どうしの録音を渡すと、その点と比べて印を付けます
@@ -128,6 +131,17 @@ py estimate/pairdiff.py limit --values estimate/values/ym2413b.json --patch 1,2,
 py estimate/pairdiff.py limit --from ym2413b_limit.json ymf281_limit.json ym2423_limit.json
 ```
 - `solve`・`ties`・`table` は、録音の平均と模型の波形を、波形の相関とエンベロープの重なりの両方で揃えてから比べます（同じ波形が続く音で、1 周期ずれて揃わないように）
+
+**`specdiff.py`**
+
+```
+py estimate/pairdiff.py record --values estimate/values/ym2413b.json --patch 7,8,10 --port RE1:OPLL@1 --device DUO --out F_1.wav --pairs 8 --blocks 2,4 --first 13@0.06
+py estimate/pairdiff.py record --values estimate/values/ym2413b.json --patch 7,8,10 --port RE1:OPLL@1 --device DUO --out null_F_1.wav --pairs 8 --blocks 2,4 --first 13@0.06 --null
+py estimate/specdiff.py --patch 7,8,10 --rec F_1.wav --null-rec null_F_1.wav
+```
+
+- 出力: 音色と高さごとに、差が雑音を越える量の平均と最大（dB）を、対の録音と内蔵音色どうしの録音で並べます。対の録音の数が、内蔵音色どうしの数と同じ程度なら、見分けがつきません
+- `env`（大きさの比）では、モジュレータの違いはほとんど見えません。FM では、変調の深さが変わっても全体の電力が変わらないためです
 
 **`slcheck.py`**
 
@@ -151,6 +165,7 @@ py estimate/regimage.py export data estimate/values/ym2413b.json estimate/values
 py estimate/regimage.py apply estimate/values/ym2413b.json c1.json
 ```
 
+- `dump`・`readme`・`export` は、値のファイルの値をそのまま 8 バイトにします。MULT の 11・13・15 だけは 10・12・14 に揃えます
 - `dump`: 8 バイトを画面に出します。`readme`: README の表を書き換えます（表は手で直しません）。`export`: チップごとの JSON を書きます（形は `data/README.md`）
 - `apply`: `voicefit.py`（fit・check）と `slcheck.py` の結果の JSON を、値のファイルに書き戻します
 
@@ -171,6 +186,7 @@ py estimate/regimage.py apply estimate/values/ym2413b.json c1.json
 | 音の頭 | `analysis/headprobe.py`、`estimate/headhit.py`、`estimate/modelhead.py`、`estimate/headfit.py` |
 | 残った候補を、欄ごとにその欄が効く区間で比べ直す | `estimate/race.py` |
 | 同じに聞こえる値の組 | `estimate/samesound.py`、`estimate/pairdiff.py ties` |
+| 鳴らし通した音には出ない DR・SL・AR・KSR・RR | `estimate/hiddeneg.py` |
 | リズム | `analysis/rhythmavg.py`、`analysis/rhythmrise.py`、`analysis/rhythmphase.py`、`analysis/rhythmksl.py`、`analysis/rhythmlines.py`、`estimate/bdhit.py`、`estimate/headfit.py` |
 
 使い方は、各ファイルの先頭の説明にあります。使う順番と台の使い分け、まとまりごとに決まった欄の数は [再現の手順](../doc/procedure.md) の 5 章にあります。ここに挙げた道具を一続きに回して、今の表を作り直したことはありません（**未検証**）。
