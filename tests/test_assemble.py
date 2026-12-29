@@ -119,6 +119,9 @@ class AssembleTest(unittest.TestCase):
         bad = json.loads(json.dumps(good))
         bad["1"]["M.DR"], bad["2"]["C.AR"] = 6, None
         self.assertEqual([q.split(":")[0] for q in a.misfits(bad, takes, 1)], ["1", "2"])
+        # 空いた欄のある音色でも、決まった欄は照らす
+        bad["1"]["C.AM"] = None
+        self.assertEqual([q.split(" ")[1] for q in a.misfits(bad, takes, 1) if q.startswith("1:")], ["not", "M.DR/M.KR/M.SL/M.EG/M.RR"])
 
     def test_an_existing_file_is_kept(self):
         d = Path(self.tmp.name)

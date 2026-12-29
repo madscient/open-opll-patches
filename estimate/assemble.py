@@ -24,7 +24,7 @@ make の規則:
 - 音で区別できない組は 1 つにする。モジュレータの EGT 1 は EGT 0・RR 0、キャリアの「EGT 0・RR 0 か EGT 1・RR 7」は EGT 0・RR 0（--model では、標本ごとの比べで
   分かれるので並べて残す）
 
-check は、波形の比べで埋めた後の値が、hidden.json の読みの全部に入っているかを見る。入っていない欄があれば名前を出して、終了コード 1 で終わる。
+check は、波形の比べで埋めた後の値が、hidden.json の読みの全部に入っているかを見る。入っていない欄か、まだ決まっていない欄があれば、名前を出して終了コード 1 で終わる。
 """
 import argparse
 import json
@@ -267,10 +267,9 @@ def misfits(values, takes, need):
         left = [n for n in op.FIELDS if not isinstance(row[n], int)]
         if left:
             out.append(f"{k}: not decided yet: {' '.join(left)}")
-            continue
         for item in readings(takes, k, need)[0]:
             now = tuple(row[n] for n in item[1])
-            if now not in item[2]:
+            if not set(item[1]) & set(left) and now not in item[2]:
                 out.append(f"{k}: {'/'.join(item[1])} is {now}, not in {shown(item)}")
     return out
 

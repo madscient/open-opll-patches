@@ -320,6 +320,7 @@ check に合格した値にも、まだ外れが残っています。通しの Y
    ```
    py estimate/pairdiff.py solve --values V.json --patch 11 --rec S_1.wav --out D/solve
    ```
+   `solve` は、鳴らし通した音に出ない欄（SL 0 の音色の DR など）も替えることがあります。替えた後に `assemble.py check`（5.1 の 5）を回し、5.7 の読みに入っていないと出た欄は、元の値に戻します
 3. **途中で替えた対で差の残った音色**は、5.7 の読みで候補が残った欄（並びで出た AR・KSR や SL）が外れています。候補を `pairturns.py` で比べます
    ```
    py estimate/pairturns.py V.json --dir D/turns --port P --device N "1:9@0.01:3:null;now;M.AR=13,M.KR=1;M.AR=14,M.KR=0"
