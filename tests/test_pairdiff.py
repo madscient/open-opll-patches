@@ -1,5 +1,9 @@
 """pairdiff の「差が残る」の判定の試験。"""
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -98,6 +102,49 @@ class SwitchTest(unittest.TestCase):
             step = (b - a) * p.mf.RATE / p.vf.EG_TICK
             self.assertAlmostEqual(step, round(step), delta=0.01)
             self.assertGreater(b - a, 0.06 + p.TAKES["S"][1] + 0.1)
+
+
+class StepsTest(unittest.TestCase):
+    def test_the_level_after_a_fast_decay_can_be_traded(self):
+        """TL + 4 × SL の等しい値へ、一度に動ける（YM2413B の 11 の SL 0・TL 7 から SL 1・TL 3 へ）"""
+        v = dict({n: 0 for n in p.op.FIELDS}, **{"M.TL": 7, "M.SL": 0})
+        self.assertTrue(any(3 in g.get("M.TL", ()) and 1 in g.get("M.SL", ()) for g in p.steps(v)))
+        for tl in (0, 63):
+            for g in p.steps(dict(v, **{"M.TL": tl})):
+                self.assertTrue(all(0 <= q <= 63 for q in g.get("M.TL", ())))
+
+
+class LengthsTest(unittest.TestCase):
+    """長さの違う録音を一度に渡したとき"""
+
+    def run_main(self, cmd, lengths):
+        """lengths は録音ごとの長さ。(出た行, 判定に渡った (長さ, 音の並び))"""
+        seen, out = [], io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+
+        def patch(v, k, takes, length, *a):
+            seen.append((length, takes[k, 0]))
+            return SimpleNamespace(now=None, blocks=[0], length=length)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(p, "load", lambda rec, length, plan: {(1, 0): [Path(rec).stem]}), \
+                mock.patch.object(p, "Patch", patch), mock.patch.object(p, "summary", lambda name, k, q: (f"{k} {q.length}", 0)), contextlib.redirect_stdout(out):
+            (Path(d) / "V.json").write_text("{}", encoding="utf-8")
+            recs = [str(Path(d) / f"r{i}.wav") for i in range(len(lengths))]
+            for rec, length in zip(recs, lengths):
+                Path(rec).with_suffix(".notes.json").write_text(json.dumps({"length": length, "plan": [], "voices": {"1": {}}}), encoding="utf-8")
+            p.main([cmd, "--values", str(Path(d) / "V.json"), "--patch", "1", "--rec", *recs])
+        out.flush()
+        return out.buffer.getvalue().decode("utf-8").splitlines(), seen
+
+    def test_now_reads_each_length_by_itself(self):
+        lines, seen = self.run_main("now", ["S", "L", "S"])
+        self.assertEqual(seen, [("S", ["r0", "r2"]), ("L", ["r1"])])
+        self.assertEqual(lines, ["S: 1 S", "L: 1 L"])
+
+    def test_one_length_is_printed_as_before(self):
+        self.assertEqual(self.run_main("now", ["L", "L"]), (["1 L"], [("L", ["r0", "r1"])]))
+
+    def test_solve_refuses_mixed_lengths(self):
+        with self.assertRaises(SystemExit):
+            self.run_main("solve", ["S", "L"])
 
 
 class KeepHiddenTest(unittest.TestCase):

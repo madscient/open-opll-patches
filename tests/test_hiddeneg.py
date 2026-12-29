@@ -1,8 +1,13 @@
 """hiddeneg.py の読みと判定を、作った波形と手で書いた点で確かめる。台も模型も使わない"""
 import argparse
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -199,14 +204,14 @@ class Sustain(unittest.TestCase):
     def deep(self, stops, dr=2):
         voice = {"C.DR": dr, "C.KR": 0}
         rows = [(d, 0.02, d in stops) for d in range(18, 45)]
-        cost = {sl: h.deep_cost(rows, "C", voice, sl, h.slopes(4))[0] for sl in range(6, 16)}
+        cost = {sl: h.deep_cost(rows, "C", voice, sl, h.slopes(4))[0] for sl in range(16)}
         return {sl for sl, bad in cost.items() if bad == min(cost.values())}
 
     def test_level_from_the_depths_that_stop(self):
-        """39〜41dB で止まれば SL 13（39dB から 3dB の段）、どこでも止まらなければ SL 15"""
+        """39〜41dB で止まれば SL 13（39dB から 3dB の段）。どこでも止まらなければ SL 15 か、18dB から始めた時に通り過ぎている浅い SL"""
         self.assertEqual(self.deep({39, 40, 41}), {13})
         self.assertEqual(self.deep({42, 43, 44}), {14})
-        self.assertEqual(self.deep(set()), {15})
+        self.assertEqual(self.deep(set()), {0, 1, 2, 3, 4, 5, 15})
 
     def test_the_reader_stops_what_the_voice_drove_to_its_own_level(self):
         """SL 7・DR 8 の的。測った傾き（DR 7 で 224dB/秒）の 2 倍なので、20ms で 9dB 下がる。37.5dB から替えた音は 46dB に着いて読み取りの SL 15 で止まり、41dB からは 50dB まで通り過ぎて止まらない"""
@@ -215,11 +220,69 @@ class Sustain(unittest.TestCase):
         self.assertEqual(cost([(37.5, 0.02, True), (41.0, 0.02, False), (28.0, 0.02, False)]), (0, 3))
         self.assertEqual(cost([(37.5, 0.02, False), (41.0, 0.02, True)]), (2, 2))
 
+    def test_levels_the_switch_never_met_stay_open(self):
+        """SL 0〜13 の段の中で替えて、どこでも止まらなかった DR 0 の演算子"""
+        self.assertEqual(h.untouched([3 * sl + 1.5 for sl in range(14)]), [14, 15])
+        # 段の境目で替えた音は、どちらの段に入ったか分からない
+        self.assertEqual(h.untouched([3 * sl + 1.5 for sl in range(13)] + [39.1]), [13, 14, 15])
+
     def test_notes_at_the_border_do_not_decide(self):
         """境目の音は、替える時刻の揺れでどちらにも転ぶ"""
         for stops in ({39, 40, 41, 42}, {40, 41}):
             rows = [(d, 0.02, d in stops) for d in range(18, 45)]
             self.assertEqual(h.deep_cost(rows, "C", {"C.DR": 2, "C.KR": 0}, 13, h.slopes(4))[0], 0)
+
+
+class Chain(unittest.TestCase):
+    """all が、どの演算子にどの読みを回すか"""
+
+    def run_all(self, found, **answers):
+        """found は {演算子: rom で残る (DR, KSR, SL, 持続の段の速さ)}、answers は後の読みの答え。(回した読み, まとめた答え)"""
+        calls = {}
+
+        def step(argv):
+            opts = dict(zip(argv[1::2], argv[2::2]))
+            names = opts["--patches"].split(",")
+            calls[argv[0]] = names
+            if argv[0] == "deep":
+                calls["known"] = json.loads(Path(opts["--values"]).read_text(encoding="utf-8"))
+            ops = {n: answers.get(argv[0], {}).get(n, {"near": [], "SL": [], "DR": [], "ok": [], "stays": []}) for n in names}
+            doc = {"block": int(opts["--block"]), "ops": {k + p: k + p for k in names for p in "CM"}} if argv[0] == "rom" else {"ops": ops}
+            Path(opts["--json"]).write_text(json.dumps(doc), encoding="utf-8")
+
+        agree = lambda takes, part, *c: c in found[takes[0][1]]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(h, "main", step), mock.patch.object(h, "agree", agree), contextlib.redirect_stdout(io.StringIO()):
+            args = SimpleNamespace(out=d, patches=",".join(sorted({n[:-1] for n in found})), port="P", device="D", reuse_only=False, json=str(Path(d) / "out.json"))
+            h.read_all(args)
+            return calls, json.loads(Path(args.json).read_text(encoding="utf-8"))["ops"]
+
+    def test_each_open_field_goes_to_its_own_reading(self):
+        done = [(5, 0, 4, 2)]
+        found = {"1C": done, "1M": [(dr, 0, 3, 0) for dr in range(9, 16)],
+                 "2C": [(0, 0, sl, 0) for sl in range(16)], "2M": [(0, 0, sl, 0) for sl in range(16)],
+                 "3C": [(4, 1, sl, 7) for sl in range(8, 16)], "3M": [(5, 0, 4, r) for r in range(3)]}
+        calls, out = self.run_all(found, fast={"1M": {"near": [[13, 0], [14, 0]], "SL": [3]}}, edge={"1M": {"DR": [14]}},
+                                  sl={"2C": {"stays": [10.0], "SL": [3]}, "2M": {"stays": [], "SL": [14, 15]}}, deep={"2M": {"SL": [15]}, "3C": {"SL": [9]}},
+                                  hold={"3M": {"ok": [[2, 0]]}}, attack={n: {"near": [[12, 0]]} for n in found})
+        self.assertEqual({k: calls[k] for k in ("fast", "edge", "sl", "deep", "hold")},
+                         {"fast": ["1M"], "edge": ["1M"], "sl": ["2C", "2M"], "deep": ["2M", "3C"], "hold": ["3M"]})
+        self.assertEqual(sorted(calls["attack"]), sorted(found))
+        self.assertEqual(calls["known"], {"2": {"M.DR": 0, "M.KR": 0, "M.SL": 0}, "3": {"C.DR": 4, "C.KR": 1, "C.SL": 8}})
+        self.assertEqual((out["1M"]["fast"], out["1M"]["edge"], out["2C"]["sl"], out["2M"]["deep"], out["3M"]["hold"]), ([[[13, 0], [14, 0]], [3]], [14], [3], [15], [[2, 0]]))
+        self.assertEqual({w: v for w, v in out["1C"].items() if v is not None}, {"rom": [[5, 0, 4, 2]], "attack": [[12, 0]]})
+
+    def test_a_level_that_is_shallow_or_deep_goes_to_deep(self):
+        """rom が「1 か 2 か 7 以上」と出した演算子。DR が決まっていないと deep の深さが出ないので、そのときは回さない"""
+        split = (1, 2, *range(7, 16))
+        found = {"1C": [(2, 0, sl, 4) for sl in split], "1M": [(dr, 0, sl, 4) for dr in (8, 9) for sl in split], "2C": [(2, 0, sl, 4) for sl in (1, 2)], "2M": [(2, 0, 3, 4)]}
+        calls, out = self.run_all(found, deep={"1C": {"SL": [0, 1, 2, 3, 4, 5, 15]}}, fast={"1M": {"near": [[8, 0]], "SL": [1]}})
+        self.assertEqual(calls["deep"], ["1C"])
+        self.assertEqual(out["1C"]["deep"], [0, 1, 2, 3, 4, 5, 15])
+
+    def test_a_voice_that_fits_nothing_has_no_answer(self):
+        calls, out = self.run_all({"1C": [], "1M": [(5, 0, 4, 2)]})
+        self.assertEqual(set(calls), {"rom", "attack"})
+        self.assertIsNone(out["1C"]["rom"])
 
 
 if __name__ == "__main__":

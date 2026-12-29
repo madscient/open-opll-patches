@@ -60,13 +60,11 @@
   },
   {
    "number": 8,
-   "registers": "03 01 2D 12 A2 72 00 00",
+   "registers": "03 01 2D 14 A2 72 00 00",
    "status": "confirmed",
-   "same_sounding": [
-    "M.FB"
-   ],
+   "same_sounding": [],
    "undetermined": [],
-   "check_db": -0.2
+   "check_db": -0.1
   },
   {
    "number": 9,

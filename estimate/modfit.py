@@ -689,6 +689,7 @@ def rate_table(engine, cache):
     res = {}
     for part, slopes in zip(parts, _pool.map(rate_slopes, [engine] * len(parts), parts)):
         res.update(dict(zip(part, slopes)))
+    cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps([[list(k), v] for k, v in res.items()]), encoding="utf-8")
     return res
 
@@ -813,10 +814,19 @@ def eg_refine(engine, probe, observed, sls, rate_cands, log, egt=1, rrs=(0,), ts
 
 def decided_sets(json_paths, patch):
     """rom の JSON（複数の録音）から、音色の (キャリア, モジュレータ) の組・FB・DM・DC の集合を、合った窓の TIE の内の集合の共通部分で
-    出す。モジュレータが見えない窓は使わない。組が 1 つに決まらなければ組は None"""
+    出す。モジュレータが見えない窓は使わない。組が 1 つに決まらなければ組は None。
+    1 つで組の決まるファイルがあれば、それだけを重ねる。決まらなかったファイルには外れた窓が混じっていて、重ねると共通部分が空になる（模型の VRC7 の
+    6・15 は、b0fit.py では決まり、rom の窓とは重ならない）"""
+    files = [Path(p).read_text(encoding="utf-8") for p in json_paths]
+    alone = [f for f in files if (window_sets([f], patch) or [None])[0] is not None]
+    return window_sets(alone or files, patch)
+
+
+def window_sets(files, patch):
+    """decided_sets の、JSON の文字列の並びを全部重ねる所"""
     sets = None
-    for path in json_paths:
-        for e in json.loads(Path(path).read_text(encoding="utf-8")):
+    for text in files:
+        for e in json.loads(text):
             if e["patch"] != patch:
                 continue
             for w in e["windows"]:
@@ -905,6 +915,7 @@ def late_ms(report):
 
 HW_ON_DB = 20        # 雑音の床（1ms ごとの大きさの下から 10%。鳴っている時間は録音の半分を超える）からこれだけ上を、鳴っている区間とする
 HW_LATE = 0.7        # 頭がこれだけ遅れた音まで拾う（hw3 で 466ms 遅れた音があった。音の間隔は 1.0 秒以上あるので隣の音と取り違えない）
+HW_SHIFTS = (-0.1, 3.0)   # 録音と曲の時刻のずれの幅（秒）。模型の描画は 0、実チップの録音は 0.7〜1.2 秒
 
 
 def hw_notes(x, rate, n, hold=HW_HOLD, gap=HW_GAP):
@@ -916,7 +927,8 @@ def hw_notes_at(x, rate, nominal):
     """予定の頭の時刻 nominal の音の (頭, 終わり)（秒。見つからない音は None）。鍵盤を押す書き込みだけが 70〜310ms 遅れ、離す書き込みは
     予定どおりで、音が短くなることがある。録音と曲の時刻のずれは、遅れを許して割り当てられる音の数、予定どおり（±3ms）に鳴った音の数の
     順で最も多い候補を取る。前者だけでは、少し早めたずれも全部の音を割り当てられて同点になり、後者だけでは、1 音ずらしたずれと 1 音差しかない。
-    ずれの候補は最初の 5 区間と最初の 5 音の組だけにする（音が数百あると、全部の組では重すぎる）"""
+    ずれの候補は最初の 5 区間と最初の 5 音の組だけにする（音が数百あると、全部の組では重すぎる）。録り始めてから曲を鳴らすまでは 1 秒ほど
+    なので、HW_SHIFTS の外の候補は捨てる。早く消える音が多い曲では、割り当てられる音の数が、何音もずらした候補で多くなることがある"""
     n = len(nominal)
     w = max(1, int(0.001 * rate))
     k = len(x) // w
@@ -946,6 +958,7 @@ def hw_notes_at(x, rate, nominal):
         return (sum(g is not None for g in got), sum(g is not None and abs(g[0] - t - shift) <= 0.003 for g, t in zip(got, nominal)))
 
     shifts = [s - t for s, _ in segs[:5] for t in nominal[:5]]
+    shifts = [v for v in shifts if HW_SHIFTS[0] <= v <= HW_SHIFTS[1]] or shifts
     if not shifts:
         return [None] * n
     return assign(max(shifts, key=score))

@@ -31,7 +31,7 @@ NukedEngine は Nuked-OPLL（GPL-2.0）を含みます。この道具は DLL を
 py -m unittest discover -s tests -v
 ```
 
-93 本で、1 分以内に終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
+155 本で、1〜2 分で終わります。道具の説明が、公開しない文書を指していないことも試験で確かめます（`tests/test_norefs.py`）。実チップは使いません。模型の DLL が無いと、一部の試験は飛ばします（skip と出ます）。
 
 ## 道具の地図
 
@@ -98,6 +98,8 @@ py harness/vgm2wav.py song.vgm out.wav --engine ../NukedEngine/build/bin/Release
 | `estimate/recheck.py` | 台を替えたときに、前の台で決めた値が今の台でも合うかを短く確かめる |
 | `estimate/slcheck.py` | 上の 2 つで見えない、深い C.SL（13〜15）を決める・確かめる |
 | `estimate/specdiff.py` | 音の途中で音色を替えた対（`pairdiff.py record --first`）を、短い窓の振幅スペクトルで比べる |
+| `estimate/pairturns.py` | 対の比べを、対照・今の値・候補で交互に何度か録り、点の幅を並べる |
+| `estimate/samplediff.py` | 模型の VRC7 で、内蔵音色とユーザー音色を標本ごとに引いて、差の数を出す |
 
 **`voicefit.py check`**
 
@@ -122,6 +124,7 @@ py estimate/pairdiff.py now --values estimate/values/ym2413b.json --patch 1,2,3 
 - `--first 13@0.06` を付けると、2 音とも内蔵音色 13 で鳴らし始め、0.06 秒後に的の音色に替えます。読むのは `specdiff.py` と `env` だけです
 - `now` は、高さ × 区間ごとの差の大きさと雑音を出し、「差が残る」所を数えます。判定の線は [再現の手順](../doc/procedure.md) の 6.2
 - `solve`・`ties` は、残った差を模型の差と比べて値を探します
+- 短い音と長い音の録音は、`now`・`ties` には一緒に渡せます。`solve`・`table` には、どちらか 1 つの長さだけを渡します
 - `env` は、同じ録音を短い時間の窓ごとの大きさの比で読み、エンベロープの小さな違いを探します。`--null-rec` に内蔵音色どうしの録音を渡すと、その点と比べて印を付けます
 - `limit` は、内蔵音色どうしの録音から、`now` の判定の線を選びます（チップごとに `--out` で書き、`--from` で合わせる）
 
@@ -142,6 +145,26 @@ py estimate/specdiff.py --patch 7,8,10 --rec F_1.wav --null-rec null_F_1.wav
 
 - 出力: 音色と高さごとに、差が雑音を越える量の平均と最大（dB）を、対の録音と内蔵音色どうしの録音で並べます。対の録音の数が、内蔵音色どうしの数と同じ程度なら、見分けがつきません
 - `env`（大きさの比）では、モジュレータの違いはほとんど見えません。FM では、変調の深さが変わっても全体の電力が変わらないためです
+
+**`pairturns.py`**
+
+```
+py estimate/pairturns.py estimate/values/ym2413b.json --dir turns --port RE1:OPLL@1 --device DUO "1:9@0.01:3:null;now;M.AR=12,M.KR=0" "11:S:2:null;now"
+```
+
+- 引数は「音色:対:回数:候補;候補;…」です。対は、`S`（短い音）・`L`（長い音）・`9@0.01`（始めの内蔵音色と、替えるまでの秒数）のどれか。候補は、`null`（2 音とも内蔵音色）・`now`（値のファイルの値）・`欄=値,欄=値`（その欄だけを替えた値）です
+- 出力: 1 回ごとの点と、最後に候補ごとの点の幅。値のファイルは書き換えません
+- 録音は `--dir` に残り、同じコマンドを回し直すと使い回します
+
+**`samplediff.py`**
+
+```
+py estimate/samplediff.py estimate/values/vrc7.json --dir samples
+py estimate/samplediff.py V.json --dir samples --patches 1 --try "now;C.SL=2;C.EG=1,C.RR=7"
+```
+
+- 短い音・長い音と、途中で替えた音 3 種を模型で描き、音ごとに、差の出た標本があるかを数えます。値が正しければ全部 0 です。模型でだけ使えます
+- `--try` は、値のファイルの値の代わりに、欄を替えた候補を順に比べます。書き方は `pairturns.py` の候補と同じです。値のファイルは書き換えません
 
 **`slcheck.py`**
 
@@ -198,11 +221,38 @@ py estimate/voicefiles.py data voices
 | キャリアの DR・SL | `estimate/drfit.py`、`estimate/drfreeze.py`、`estimate/drearly.py`・`estimate/drmatch.py`、`estimate/slfreeze.py`、`estimate/stageprobe.py`、深い SL は `estimate/slcheck.py` |
 | キャリアの RR・EGT | `estimate/rrfit.py`、`estimate/switchread.py rr`・`rel` |
 | モジュレータのエンベロープと KSL | `estimate/modfit.py romeg`・`romksl`、`estimate/modrrfit.py`、`estimate/modstage.py`、`estimate/modksltl.py`、`estimate/switchread.py mdecay` |
-| 残りの欄を、内蔵音色との波形の比べで選ぶ | `estimate/voicefit.py fit`・`sweep`、`estimate/widescan.py` |
+| 残りの欄を、内蔵音色との波形の比べで選ぶ | `estimate/voicefit.py fit`・`sweep`、`estimate/widescan.py`。続けて回すのは `estimate/fitloop.py` |
 | 音の頭 | `analysis/headprobe.py`、`estimate/headhit.py`、`estimate/modelhead.py`、`estimate/headfit.py` |
 | 残った候補を、欄ごとにその欄が効く区間で比べ直す | `estimate/race.py` |
 | 同じに聞こえる値の組 | `estimate/samesound.py`、`estimate/pairdiff.py ties` |
-| 鳴らし通した音には出ない DR・SL・AR・KSR・RR | `estimate/hiddeneg.py` |
+| 鳴らし通した音には出ない DR・SL・AR・KSR・RR | `estimate/hiddeneg.py`（`all` で全部の読みを続けて回す） |
+| 録音の読みを、値のファイル 1 つにまとめる | `estimate/assemble.py` |
 | リズム | `analysis/rhythmavg.py`、`analysis/rhythmrise.py`、`analysis/rhythmphase.py`、`analysis/rhythmksl.py`、`analysis/rhythmlines.py`、`estimate/bdhit.py`、`estimate/headfit.py` |
 
-使い方は、各ファイルの先頭の説明にあります。使う順番と台の使い分け、まとまりごとに決まった欄の数は [再現の手順](../doc/procedure.md) の 5 章にあります。ここに挙げた道具を一続きに回して、今の表を作り直したことはありません（**未検証**）。
+使い方は、各ファイルの先頭の説明にあります。使う順番と台の使い分け、まとまりごとに決まった欄の数は [再現の手順](../doc/procedure.md) の 5 章にあります。
+
+**`assemble.py`**
+
+```
+py estimate/assemble.py make V.json --takes D1,D2
+py estimate/assemble.py check V.json --takes D1,D2
+```
+
+- 入力: 1 回の録音の結果（JSON）を置いたフォルダを、回の数だけ。ファイルの名前は、再現の手順の 5.2・5.3・5.7 のコマンドのとおりにします。出力: 値のファイル。決まった欄は値、いくつか残った欄は候補の並び、読めなかった欄は `null` です
+- 2 回とも答えが出て、共通の値が残った読みだけを使います。模型の描画なら `--model` を付けて 1 回分で足ります
+- 使わなかった読みと、食い違った読みは、画面に名前が出ます。すでにあるファイルには書きません
+- `check` は、波形の比べで埋めた後の値が、`hiddeneg.py all` の読みに入っているかを見ます。入っていない欄があれば、名前を出して終了コード 1 で終わります
+
+**`fitloop.py`**
+
+```
+py estimate/fitloop.py V.json --dir fit --patches 1,2,3 --port RE1:OPLL@1 --device DUO
+py estimate/fitloop.py V.json --dir fit --patches 1,2,3 --port MODEL:VRC7 --device 0 --fit-repeat 1 --workers 3
+```
+
+- `voicefit.py` の `fit`・`check` と `widescan.py` を、合うまで続けて回します。**V.json を書き換える**ので、写しを渡します。`--workers` は、並べて回す音色の数です（模型だけ）
+- 止まったら、同じコマンドで続きから回せます。終わっている回は、走らせずに結果を使い回します
+- 値のファイルに候補の並びで入っていた値は、`--dir` に控えておきます。`widescan.py` で同じくらい良くなる値が並んだときに、先に採るためです
+- `--rounds`（既定 5）回で合わなければ、いちばん近かった値を残して、その点を値のファイルの `check` に書きます
+
+**`voicefit.py fit`** を 1 本だけ回すとき、曲が長くなりすぎる組は、内蔵でない方の音の繰り返し（`--repeat`、既定 3）を自動で減らします。減らした組と、1 回でも収まらずに飛ばした組は、画面に出ます。

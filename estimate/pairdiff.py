@@ -332,6 +332,8 @@ def steps(v):
            {"M.DR": around(v["M.DR"], 2, 15), "M.SL": range(16), "M.KR": (0, 1)},
            {"M.SL": around(v["M.SL"], 2, 15), "M.RR": range(16)},
            {"M.TL": around(v["M.TL"], 3, 63), "M.FB": around(v["M.FB"], 1, 7), "M.KSL": range(4)},
+           # TL の 4 段と SL の 1 段はどちらも 3dB。M.DR が速いと、下がりきった後は TL + 4 × SL の等しい値が同じ音になり、片方ずつ振っても出られない
+           {"M.SL": around(v["M.SL"], 2, 15), "M.TL": [q for q in range(v["M.TL"] - 8, v["M.TL"] + 9, 4) if 0 <= q <= 63]},
            {"C.AR": around(v["C.AR"], 1, 15), "C.DR": around(v["C.DR"], 2, 15), "C.KR": (0, 1)},
            {"C.SL": around(v["C.SL"], 2, 15), "C.RR": around(v["C.RR"], 2, 15)}]
     return out
@@ -601,10 +603,9 @@ def main(argv=None):
         return run_ties(args, name, patches, values)
     if args.cmd == "apply":
         return apply(args, name, patches, values)
-    takes, length, used = {}, None, {}
+    takes, used = {}, {}
     for rec in args.rec:
         meta = json.loads(Path(rec).with_suffix(".notes.json").read_text(encoding="utf-8"))
-        length = meta["length"]
         if meta.get("first"):
             raise SystemExit(f"{rec}: recorded with --first; only env and specdiff.py read it")
         if not any(str(k) in meta["voices"] for k in patches):
@@ -613,13 +614,15 @@ def main(argv=None):
             if str(k) in meta["voices"]:
                 if used.setdefault(k, meta["voices"][str(k)]) != meta["voices"][str(k)]:
                     raise SystemExit(f"{rec}: patch {k} was recorded with other values than in the other recordings")
-        for key, v in load(rec, length, meta["plan"]).items():
-            takes.setdefault(key, []).extend(v)
-    for k in patches:
+        for key, v in load(rec, meta["length"], meta["plan"]).items():
+            takes.setdefault(meta["length"], {}).setdefault(key, []).extend(v)
+    if len(takes) > 1 and args.cmd != "now":
+        raise SystemExit(f"{args.cmd} reads recordings of one length at a time")
+    for k, length in ((k, length) for k in patches for length in TAKES if any(key[0] == k for key in takes.get(length, {}))):
         # 差は、録ったときのユーザー音色の値に対して読む（values が後で替わっていても正しい）
-        patch = Patch(used[k], k, takes, length, args.gain, args.workers, blocks)
+        patch = Patch(used[k], k, takes[length], length, args.gain, args.workers, blocks)
         line, bad = summary(name, k, patch)
-        print(line, flush=True)
+        print((f"{length}: " if len(takes) > 1 else "") + line, flush=True)
         if args.cmd == "solve" and bad:
             at, z0, z1 = solve(patch, lambda q: print(q, flush=True))
             change = {n: (used[k][n], at[n]) for n in op.FIELDS if at[n] != used[k][n]}

@@ -1,5 +1,5 @@
 """内蔵音色のキャリアの AR（と KSR）を、キーオンからの立ち上がりの形で当てる。ブロック 4 の速さの値が FAST_RATE4 以上（KSR 0 なら AR 11 以上）の
-候補ばかりなら、1 つに決めず「速い」と返す。
+候補ばかりなら、1 つに決めず「速い」と返す。候補がその 1 段手前まで来ていれば、決めずに「これ以上」（least）と返す。
 
     py estimate/arfit.py truth --seed S --truths 1,...,8 --engine DLL                          # 模型の乱数の正解で確かめる
     py estimate/arfit.py hwtruth --seed S --truths 1,...,8 --engine DLL --port COMn --device N --out REC.wav
@@ -281,15 +281,16 @@ def rate4(ar, ksr):
 def summarize(ok):
     """集合から返す答え。集合の全部の速さの値が FAST_RATE4 以上なら「速い」として AR を決めない（模型・実チップの乱数の正解で、
     速い側は集合が AR 10〜15 に広がり、1 つに決めた 1 個が外れた。1 周期 0.28ms の窓では、AR 12〜15 の 0.1〜0.3ms の違いが埋もれる）。
-    AR が 1 つなら「決まった」、境をまたぐか AR が 2 つ以上なら集合をそのまま返す（境の上の候補が 1 つ入っただけで「速い」と返すと、
-    最良が正解の AR 9・KSR 1（速さの値 45）を速いと外した）"""
+    候補の速い端が FAST_RATE4 の 1 段（AR 1 つ、速さの値で 4）手前まで来ていれば「これ以上」とし、遅い端だけを答えにする。境の上の候補は互いに
+    見分けられないので、境のすぐ下の候補だけが残っても、もっと速い音の見間違いのことがある（VRC7 の 3 は AR 11・KSR 1 で、AR 9・KSR 1 だけが残った）。
+    どちらでもなく、AR が 1 つなら「決まった」、2 つ以上なら集合をそのまま返す"""
     if not ok:
         return {"kind": "none"}
     rates = [rate4(*k) for k in ok]
     if min(rates) >= FAST_RATE4:
         return {"kind": "fast", "min_rate4": min(rates)}
     ars = sorted({k[0] for k in ok})
-    kind = "decided" if len(ars) == 1 else "set"
+    kind = "least" if max(rates) + 4 >= FAST_RATE4 else "decided" if len(ars) == 1 else "set"
     return {"kind": kind, "ar": ars, "ksr": sorted({k[1] for k in ok}), "rate4": [min(rates), max(rates)], "pairs": ok}
 
 
@@ -353,6 +354,8 @@ def fit_notes(x, rate, nominal, items, engine, log, blocks=BLOCKS):
             t = tuple(truth)
             if res["kind"] == "fast":
                 verdict = "fast, truth rate4 " + ("ok" if rate4(*t) >= res["min_rate4"] else "WRONG (below the bound)")
+            elif res["kind"] == "least":
+                verdict = f"rate4 {res['rate4'][0]} or faster, truth " + ("ok" if rate4(*t) >= res["rate4"][0] else "WRONG (below the bound)")
             elif res["kind"] == "decided":
                 verdict = "AR decided " + ("ok" if res["ar"] == [t[0]] else "WRONG")
             elif res["kind"] == "set":

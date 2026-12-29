@@ -5,7 +5,7 @@
 ## 1. この手順でできること
 
 - **確かめ**: 表の値をユーザー音色として鳴らし、同じチップの内蔵音色と波形を比べて、違いが残らないかを見ます（6 章）。この表の「状態」は、この確かめの結果です
-- **推定**: 自分のチップの録音から値を推定し直します（5 章）。道具と順番は書いてありますが、**一続きに回して同じ表になるかは未検証です**
+- **推定**: 自分のチップの録音から値を推定し直します（5 章）。模型の VRC7 と、RE1 の台の YM2413B では、空の値のファイルから最後まで回して、この表と同じ値になることを確かめました。YMF281 と YM2423 では**未検証です**
 
 ## 2. 必要なもの
 
@@ -53,68 +53,92 @@
 
 ## 5. 推定
 
-> **一続きでは未検証です。** この章の順番は、この表を作るときに使った道具を、結果を受け渡す順に並べたものです。空の値のファイルから始めて最後まで続けて回し、同じ表になるかは確かめていません。
-> 5.2 の 1〜13 だけは（9 の `egrefine` を除いて）、模型の VRC7 で続けて回して最後まで動くことを確かめました（約 2 時間）。それだけでは表の値はそろわず、残りは 5.3 と 5.4 で決めます。
+> **通しで回した結果。** 空の値のファイルから始めて、この章を 5.1 の順で最後まで回し、模型の VRC7 と、RE1 の台の YM2413B で、360 欄の全部がこの表と同じ値になることを確かめました。YMF281 と YM2423 では、通しで回していません（**未検証**）。
+>
+> - **5.8 まで回して、初めて同じ値になります。** 5.4 を終えて check に全部合格した所では、VRC7 で 4 音色（1・4・7・8）の 9 欄、YM2413B で 3 音色（1・11・13）の 6 欄がまだ違っていて、5.8 の比べで決まりました
+> - 今の版の道具で最後まで回したのは、VRC7 です。YM2413B は前の版の道具で回し、今の版では、5.1 の 3 までの全部だけを回し直しています
+> - YM2413B の 8 のモジュレータの FB は、この通しの読みも根拠にして決めた値です。独立に確かめた数に入るのは、ほかの 359 欄です
+> - YM2413B の 11 のモジュレータの TL・SL は、5.4 では「3・1」と「7・0」を見分けられず、どちらが入るかは録音の揺れで変わります。決めるのは 5.8 です。通しでは、直す組を人が選びました。今の `pairdiff.py solve` に同じ録音を読ませると、人が選ばずに「3・1」が出ます
 
 ### 5.1 進め方
 
-1. 空の値のファイルを作ります。形は `{"1": {"C.ML": 1, "M.TL": [25, 26], "M.AR": null, …}, …}` で、欄ごとに、決まった値・候補の並び・測れていない（`null`）のどれかを書きます。欄の名前は [データの説明](../data/README.md) にあります。
-   `estimate/values/` のファイルはこの表の値なので、写して始めると推定になりません
-2. 5.2 の道具で、録音から読める欄を読みます。読めない音色は 5.3 の道具で読み直します
-3. 残った欄を、内蔵音色との波形の比べ（5.4）で選びます
-4. 鳴らし通した音には出ない欄を、音の途中で音色番号を替えて読みます（5.7）
-5. 6 章の確かめで違いが残ったら、5.4 に戻って欄を直し、録り直します
+1. **道具を確かめます。** 自分の台で、使う道具の答えの分かる音（`truth`・`hwtruth`）を回します。外れが出る道具の結果は使えません
+2. **録音から読みます。** 5.2 と 5.3 の表で「要る」の付いた道具と、5.7 の `hiddeneg.py all` を回します。**実チップでは全部を 2 回**録り、1 回分の結果を 1 つのフォルダに、下のコマンドの名前で置きます。模型は何度描いても同じ音なので、1 回で足ります
+3. **値のファイルにまとめます。** `assemble.py` が、2 回とも答えの出た読みだけを重ねて、値・候補の並び・空（`null`）を書きます
+   ```
+   py estimate/assemble.py make V.json --takes D1,D2
+   ```
+4. **残った欄を、内蔵音色との波形の比べで埋めます**（5.4）
+5. **埋めた値が 5.7 の読みに入っているかを見ます。** 入っていない欄があれば名前が出ます
+   ```
+   py estimate/assemble.py check V.json --takes D1,D2
+   ```
+6. **対の比べで、残った違いを直します**（5.8）
+7. 同じに聞こえる値を、6.4 の規則で 1 つにします
 
-どの道具も、次の形で使います。
+値のファイルの形は `{"1": {"C.ML": 1, "M.TL": [25, 26], "M.AR": null, …}, …}` です。欄の名前は [データの説明](../data/README.md) にあります。`estimate/values/` のファイルはこの表の値なので、写して始めると推定になりません。
 
-- **先に、答えの分かる音で確かめます。** 乱数で作ったユーザー音色を鳴らして当てる `truth`・`hwtruth` があります。外れが出る台では、その道具の結果は使えません
-- **内蔵音色（`rom`）は 2 回録り、2 回とも同じ値になった欄だけを採ります**（模型は何度描いても同じ音なので 1 回で足ります）。この表の値には、1 回の録音で読んだ欄も混じっています
-- **結果は、JSON と画面の出力を読んで、値のファイルに手で書きます。** 5.2 と 5.3 の結果をまとめて値のファイルに入れる道具はありません。`regimage.py apply` が書き戻せるのは、`voicefit.py` と `slcheck.py` の結果だけです
-- 道具が「決まらない」と答えた欄は、空のまま次へ送ります
+まとめるときの決まりは次のとおりです（`assemble.py` がこのとおりに動きます）。
 
-**台の使い分け:** この表では、5.2 と 5.3 を次の 2 つの台で回しました。RE1 の台では回していません（**未検証**）。RE1 は、5.4 の比べの一部、5.5、5.7、6 章に使いました。
+- 2 回とも答えが出て、共通の値が残った読みだけを使います。片方の回だけ決まらなかった音色は、その音色だけを 3 回目として別のフォルダに録り、`--takes D1,D2,D3` と並べます
+- 5.7 の読みと、5.2・5.3 の読みが食い違ったら、5.7 を採ります
+- 5.2・5.3 の道具どうしが食い違ったら、どちらが正しいかはここでは分からないので、両方とも使わずに 5.4 へ送ります
+- 使わなかった読みは、画面に名前が出ます
 
-| 台 | 使った段 | 理由 |
-|---|---|---|
-| SPFM Light | 下の表で「SPFM」の段 | 線スペクトルを 20kHz まで比べるので、高い音域の落ちない台が要る |
-| MGA に挿した MSX SOUND ENHANCER（チップを載せ替えて使う） | 「MGA」の段 | 書き込みが予定の時刻から 0.1ms 以内に届く。ただし 10kHz で約 −3dB、20kHz で約 −7dB 落ちるので、線スペクトルの段には向かない |
+かかった時間は、RE1 の YM2413B で、答えの分かる音が約 4 時間、5.2・5.3 が 2 回で約 3 時間、5.7 が 2 回で約 1 時間、5.4 が約 9 時間、5.8 の録音が約 2 時間でした。
 
 ### 5.2 録音から欄を読む
 
-`P` は台とチップ（`--port`）、`N` は録音の取り込み口、`E` は模型の DLL、`D` は結果を置くフォルダです。2 回目は出力の名前を変えます。
+`P` は台とチップ（`--port`）、`N` は録音の取り込み口、`E` は模型の DLL、`D` は 1 回分の結果を置くフォルダ（`D1`・`D2`）です。
 
-| 順 | 決める欄 | 道具 | 先に要る結果 | 台 |
+「5.7 も回すとき」の列が「省ける」の道具は、5.7 が同じ欄を読むので要りません。模型の VRC7 と YM2413B の通しでは、「要る」の道具と 5.7 だけで、5.4 の前に 360 欄のうち約 310 欄が決まり、外れはありませんでした。「省ける」の道具も足すと決まる欄は増えますが、外れが混じりました（模型の VRC7 で 329 欄のうち 3 欄）。
+
+| 順 | 決める欄 | 道具 | 先に要る結果 | 5.7 も回すとき |
 |---|---|---|---|---|
-| 1 | キャリアとモジュレータの MULT、FB、DM、DC | `modfit.py rom` | − | SPFM |
-| 2 | C.SL | `slfreeze.py rom` | − | SPFM・MGA |
-| 3 | C.DR・C.KSR・C.SL と、持続の段で止まるか | `drfreeze.py rom` | − | SPFM・MGA |
-| 4 | C.EGT・C.RR | `rrfit.py rom` | − | SPFM |
-| 5 | C.AR（遅いもの）・C.KSR | `arfit.py rom` | 1 | SPFM |
-| 6 | C.KSL | `kslswitch.py run` | − | SPFM |
-| 7 | M.KSL | `modfit.py romksl` | 1 | SPFM |
-| 8 | M.TL | `modfit.py romtl` | 1・7 | SPFM |
-| 9 | M.DR・M.KSR・M.SL | `modfit.py romeg`、続けて `egrefine` | 1 | SPFM |
-| 10 | AM・VIB（平らに続く音色） | `lfofit.py rom` | 1 | SPFM |
-| 11 | AM・VIB（減衰する音色） | `lfofit.py romdecay` | 1 | SPFM |
-| 12 | M.EGT・M.RR | `modrrfit.py rom` | 1 | SPFM |
-| 13 | M.KSL・M.TL（減衰する音色） | `modksltl.py rom` | 7・12 | 録音なし |
-| 14 | C.AR（速いもの） | `arfreeze.py truth` → `rom` → `fit` | − | MGA |
-| 15 | C.DR・C.SL（速い減衰） | `drearly.py rom` | − | MGA |
-| 16 | C.DR（15 で決まらない、もっと速いもの） | `drmatch.py rom` | 15 と、C.AR・C.SL・C.KSR・C.EGT・C.RR | 録音なし |
+| 1 | キャリアとモジュレータの MULT、FB、DM、DC | `modfit.py rom` | − | `b0fit.py`（5.3）で決まらない音色だけ要る |
+| 2 | C.SL | `slfreeze.py rom` | − | 要る |
+| 3 | C.DR・C.KSR・C.SL と、持続の段で止まるか | `drfreeze.py rom` | − | 要る |
+| 4 | C.EGT・C.RR | `rrfit.py rom` | − | 要る |
+| 5 | C.AR（遅いもの）・C.KSR | `arfit.py rom` | 1 | 省ける |
+| 6 | C.KSL | `kslswitch.py run` | − | 要る |
+| 7 | M.KSL | `modfit.py romksl` | 1 | 要る |
+| 8 | M.TL | `modfit.py romtl` | 1・7 | 省ける（5.4 で決まる） |
+| 9 | M.DR・M.KSR・M.SL | `modfit.py romeg`、続けて `egrefine` | 1 | 省ける |
+| 10 | AM・VIB（平らに続く音色） | `lfofit.py rom` | 1 | 要る |
+| 11 | AM・VIB（減衰する音色） | `lfofit.py romdecay` | 1 | 要る |
+| 12 | M.EGT・M.RR | `modrrfit.py rom` | 1 | 省ける |
+| 13 | M.KSL・M.TL（減衰する音色） | `modksltl.py rom` | 7・12 | 省ける（録音なし） |
+| 14 | C.AR（速いもの） | `arfreeze.py truth` → `rom` → `fit` | − | 省ける |
+| 15 | C.DR・C.SL（速い減衰） | `drearly.py rom` | − | 省ける |
+| 16 | C.DR（15 で決まらない、もっと速いもの） | `drmatch.py rom` | 15 と、C.AR・C.SL・C.KSR・C.EGT・C.RR | 省ける（録音なし） |
+
+要る道具（この順で、1 回分）です。`1,...,15` は、1 から 15 までをコンマで並べて書く所の略です。
 
 ```
-py estimate/modfit.py rom --engine E --port P --device N --out D/rom.wav --json D/rom.json
+py estimate/b0fit.py grid --engine E
+py estimate/b0fit.py rom --patches 1,...,15 --engine E --port P --device N --out D/b0.wav --json D/b0.json
+py estimate/modfit.py rom --only 12 --engine E --port P --device N --out D/rom.wav --json D/rom.json
 py estimate/slfreeze.py rom --engine E --port P --device N --out D/sl.wav --json D/sl.json
 py estimate/drfreeze.py rom --engine E --port P --device N --out D/dr.wav --json D/dr.json
 py estimate/rrfit.py rom --engine E --port P --device N --out D/rr.wav --json D/rr.json
+py analysis/kslswitch.py run --patches 1,...,15 --port P --device N --out-dir D/ksl --json D/ksl.json
+py estimate/modfit.py romksl --rom-json D/b0.json,D/rom.json --engine E --port P --device N --out D/mksl.wav --json D/mksl.json
+py estimate/lfofit.py rom --rom-json D/b0.json,D/rom.json --engine E --port P --device N --out D/lfo.wav --json D/lfo.json
+py estimate/lfofit.py romdecay --patches 1,...,15 --rom-json D/b0.json,D/rom.json --engine E --port P --device N --out D/lfod.wav --json D/lfod.json
+```
+
+- `b0fit.py grid` は、模型の線を描いておく準備です。1 度だけ、約 10 分かかります。その後の `b0fit.py rom` の読みは 15 音色で 13 秒です
+- `modfit.py rom` は重く、15 音色で約 1 時間 25 分かかります（4 コア）。`--only` に、`b0fit.py` で組が決まらなかった音色を書きます。通しでは、YM2413B の 12 と VRC7 の 11 だけでした
+- `--rom-json` には、組を読んだ JSON をコンマで並べて渡します。組の決まったファイルだけを重ねます。`b0fit.py` で全部の音色が決まったら、`modfit.py rom` は要らず、`D/b0.json` だけを渡します
+- `kslswitch.py run` は、1 度の実行の中で 2 回録ります。フォルダごとに回せば 4 回分になりますが、1 つのフォルダにだけ置いても足ります
+
+省ける道具:
+
+```
 py estimate/arfit.py rom --blocks 2,4,7 --rom-json D/rom.json --engine E --port P --device N --out D/ar.wav --json D/ar.json
-py analysis/kslswitch.py run --patches 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --port P --device N --out-dir D/ksl --json D/ksl.json
-py estimate/modfit.py romksl --rom-json D/rom.json --engine E --port P --device N --out D/mksl.wav --json D/mksl.json
 py estimate/modfit.py romtl --rom-json D/rom.json --ksl-json D/mksl.json --engine E --port P --device N --out D/mtl.wav --json D/mtl.json
 py estimate/modfit.py romeg --rom-json D/rom.json --engine E --port P --device N --out D/meg.wav --json D/meg.json
 py estimate/modfit.py egrefine --json-in D/meg.json --keys 1,2,3 --rom-json D/rom.json --engine E --json D/meg2.json
-py estimate/lfofit.py rom --rom-json D/rom.json --engine E --port P --device N --out D/lfo.wav --json D/lfo.json
-py estimate/lfofit.py romdecay --patches 2,3,4 --rom-json D/rom.json --engine E --port P --device N --out D/lfod.wav --json D/lfod.json
 py estimate/modrrfit.py rom --rom-json D/rom.json --engine E --port P --device N --out D/mrr.wav --json D/mrr.json
 py estimate/modksltl.py rom --ksl-json D/mksl.json --curves D/mrr.json --json D/mksltl.json
 py estimate/arfreeze.py truth --ars 9,10,11,12,13,14,15 --ksrs 0,1 --engine E --port P --device N --out D/art.wav --json D/art.json
@@ -124,64 +148,92 @@ py estimate/drearly.py rom --patches 2 --engine E --port P --device N --out D/dr
 py estimate/drmatch.py rom --engine E --known AR,SL,KSR,EGT,RR D/dre2.json
 ```
 
-- 模型の VRC7 で 1〜13 を回したとき、いちばん長いのは 1 で、約 1 時間 25 分でした。ほかは 1 本 12 分以内です
-- `--rom-json` には、2 回分の JSON をコンマで並べて渡せます。合った所だけを使います
-- `--patches` を省くと 15 音色を回します（`lfofit.py romdecay` と 6・14 は、音色を書きます）。1 で組が決まらなかった音色は、1 の結果が要る段から外します
-- 弱い所: `kslswitch.py` は、KSL が 0 でない音で正しく決まるかを確かめられていません（この表で 6 が決めた値は全部 0 です）。`romeg` は答えの分かる音で 1 個外れたので、候補の多い速い減衰は `egrefine` を通します。
-  鳴らし通した音では同じになる組（SL が 0 の音と DR が 0 の音など）は、この節の道具では 1 つに決まりません。`hiddeneg.py` で決めます（5.7）
+- この表の今の値には、これらの道具で決めた欄もあります（5.6）。`assemble.py` は、これらの結果を読みません
+- 弱い所: `kslswitch.py` は、KSL が 0 でない音で正しく決まるかを確かめられていません（この表で 6 が決めた値は全部 0 です）。`arfit.py` は、読める範囲の端の値を「least」（この値か、もっと速い）と出し、決めません。
+  答えの分かる音 12 個ずつでは、`romtl` が 1 個（模型・RE1 とも）、`romeg` が 2 個（模型・RE1 とも）、`arfit.py` が RE1 で 1 個外れました
+
+**台の使い分け:** この表を作ったときは、1〜13 と 5.3 を主に SPFM Light の台で、14〜16 と `stageprobe.py` を MGA に挿した MSX SOUND ENHANCER で録りました。通しで回し直したときは、要る道具と 5.7 の全部を RE1 の台で録り、答えの分かる音で外れが無いことを先に確かめています。
+
+| 台 | 向く段 | 理由 |
+|---|---|---|
+| RE1 | 要る道具の全部、5.4〜5.8、6 章 | 通しで確かめた |
+| SPFM Light | 線スペクトルを比べる段（1・7〜13、`b0fit.py`） | 高い音域が落ちず、線を 20kHz まで比べられる |
+| MGA に挿した MSX SOUND ENHANCER（チップを載せ替えて使う） | 速い立ち上がりと減衰を読む段（14〜16、`stageprobe.py`） | 書き込みが予定の時刻から 0.1ms 以内に届く。ただし 10kHz で約 −3dB、20kHz で約 −7dB 落ちるので、線スペクトルの段には向かない |
 
 ### 5.3 5.2 で読めない音色
 
 持続の段に平らな所が無い音色、早く消える音色、キャリアが先に消える音色は、5.2 の多くの段が「決まらない」と答えます。鳴らし方を変えて読み直します。
 
-| 読めない理由 | 鳴らし方 | 道具 | 決める欄 | 台 |
+| 読めない理由 | 鳴らし方 | 道具 | 決める欄 | 5.7 も回すとき |
 |---|---|---|---|---|
-| 折れ目の無い 1 本の直線で下がり、減衰の段か持続の段か分からない | 途中で、段によって止まり方の変わる音に替える | `stageprobe.py rom` | C.DR・C.SL・C.EGT・C.RR | MGA |
-| 早く消える、平らな所が無い | TEST（0Fh）の b0 で減衰・KSL・TL・AM を消し、平らな音にする | `b0fit.py rom` | MULT、FB、DM、DC | SPFM |
-| モジュレータの段が分からない | 途中で、段によって止まり方の変わるモジュレータに替える | `modstage.py rom` | M.DR・M.SL・M.EGT・M.RR | SPFM |
-| キーオンから鳴らすと、線がそろわないかモジュレータが黙る | 先に自分のユーザー音色で持続の段に置き、キーを押したまま内蔵音色の番号に替える | `modfit.py rom`・`romksl` の `--switch-in 0.1` | MULT、FB、DM、DC、M.KSL・M.TL、M.EGT・M.RR | SPFM |
-| 同じ | 同じ | `switchread.py` の `lfo`・`lfodecay`・`ar`・`rr`・`rel`・`cksl`・`mdecay` | AM・VIB、C.AR、C.EGT・C.RR、C.KSL、M の減衰 | SPFM |
+| 早く消える、平らな所が無い | TEST（0Fh）の b0 で減衰・KSL・TL・AM を消し、平らな音にする | `b0fit.py rom` | MULT、FB、DM、DC | 要る（5.2 のコマンドの先頭） |
+| キーオンから鳴らすと、線がそろわないかモジュレータが黙る | 先に自分のユーザー音色で持続の段に置き、キーを押したまま内蔵音色の番号に替える | `modfit.py romksl --switch-in 0.1` | M.KSL | 要る |
+| 同じ | 同じ | `switchread.py` の `cksl`・`lfodecay` | C.KSL、AM・VIB | 要る |
+| 同じ | 同じ | `modfit.py rom --switch-in 0.1`、`switchread.py` の `lfo`・`ar`・`rr`・`rel`・`mdecay` | MULT、FB、DM、DC、AM・VIB、C.AR、C.EGT・C.RR、M の減衰 | 省ける |
+| 折れ目の無い 1 本の直線で下がり、減衰の段か持続の段か分からない | 途中で、段によって止まり方の変わる音に替える | `stageprobe.py rom` | C.DR・C.SL・C.EGT・C.RR | 省ける |
+| モジュレータの段が分からない | 途中で、段によって止まり方の変わるモジュレータに替える | `modstage.py rom` | M.DR・M.SL・M.EGT・M.RR | 省ける |
+
+要る道具（5.2 の続きに、1 回分）:
+
+```
+py estimate/modfit.py romksl --switch-in 0.1 --primer-msl 4 --primer-csl 3 --patches 1,...,15 --rom-json D/b0.json,D/rom.json --engine E --port P --device N --out D/sw4.wav --json D/sw4.json
+py estimate/modfit.py romksl --switch-in 0.1 --primer-msl 15 --primer-csl 3 --patches 1,...,15 --rom-json D/b0.json,D/rom.json --engine E --port P --device N --out D/sw15.wav --json D/sw15.json
+py estimate/switchread.py cksl --wav D/sw15.wav --primer-msl 15 --primer-csl 3 --patches 1,...,15 --engine E --json D/cksl.json
+py estimate/switchread.py lfodecay --patches 1,...,15 --rom-json D/b0.json,D/rom.json --engine E --port P --device N --out D/lfosw.wav --json D/lfosw.json
+```
+
+省ける道具:
 
 ```
 py estimate/stageprobe.py rom --lines 3:3:0,15:4:0 --engine E --port P --device N --out D/st.wav --json D/st.json
-py estimate/b0fit.py grid --engine E
-py estimate/b0fit.py rom --patches 2,14 --engine E --port P --device N --out D/b0.wav --json D/b0.json
 py estimate/modstage.py rom --patches 3,10 --rom-json D/rom.json,D/b0.json --engine E --port P --device N --out D/ms.wav --json D/ms.json
-py estimate/modfit.py romksl --switch-in 0.1 --primer-msl 4 --primer-csl 3 --patches 2,14 --rom-json D/rom.json,D/b0.json --engine E --port P --device N --out D/sw4.wav --json D/sw4.json
-py estimate/switchread.py lfodecay --patches 2,14 --rom-json D/rom.json,D/b0.json --engine E --port P --device N --out D/lfosw.wav --json D/lfosw.json
 ```
 
-- `stageprobe.py` の `--lines` は「音色:速さ:KSR」です。速さは 5.2 の 3 で読めた傾きから入れます
-- `b0fit.py rom` の JSON は 5.2 の 1 と同じ形なので、`--rom-json` に並べて渡せます
 - `--primer-msl`・`--primer-csl` は、替える前に置く深さ（SL）です。モジュレータの線が見えなければ浅く、キャリアだけを見たいときは 15 にします。`switchread.py` の `rr`・`rel`・`cksl` は、この録音を読み直すだけで、新しく録りません
-- `switchread.py` は、5.2 で値の決まった音色を必ず一緒に回し、同じ値が出ることを見てから使います
+- 途中で替えて読む `sw4`・`cksl`・`lfosw` は、ほかの道具で値の決まった音色を対照にします。`assemble.py` は、対照と同じだった音色の数が、食い違った数より多い道具だけを使います。どの音色も省かずに回します
+- `switchread.py ar` は、読める範囲の端の値を「この値か、もっと速い」と出し、決めません
+- `stageprobe.py` の `--lines` は「音色:速さ:KSR」です。速さは 5.2 の 3 で読めた傾きから入れます
 
 ### 5.4 残りを波形の比べで選ぶ
 
-ここから先は、録音を読むのではなく、候補のユーザー音色と内蔵音色を同じ曲で鳴らし、波形の近いほうを選びます。この表では、モジュレータの AR の 60 欄のうち 48 欄（残りは 5.7）と、モジュレータの KSR・DR の半分あまりがここで決まりました。
+ここから先は、録音を読むのではなく、候補のユーザー音色と内蔵音色を同じ曲で鳴らし、波形の近いほうを選びます。5.7 までを先に回せば、ここに残るのは、ほとんどモジュレータの TL と KSL です。
 
-1. **空いた欄を埋める:** 決まっていない欄を組ごとに振り、近い値に置き換えることを繰り返します。
-   ```
-   py estimate/voicefit.py fit --values V.json --patch 1 --port P --device N --out D/fit1 --json D/fit1.json
-   py estimate/regimage.py apply V.json D/fit1.json
-   ```
-   空いた欄が多いまま始めると、別の組み合わせに落ち着くことがあります。`--start` で出発点を、`--range` で候補の幅を渡します
-2. **確かめる:** `voicefit.py check`（6.1）
-3. **合わないとき、外れた欄を探す:** `widescan.py` が、1 欄ずつ全部の値を試します。外れているのは、5.2 で決めた欄のこともあります
-4. **頭だけが合わないとき:** `headprobe.py` が、立ち上がりで揃えて頭の数 ms を比べます。帰還が強く、頭が雑音になる音色は、`headhit.py` で多くの内蔵の音から同じ波形の相手を探します。候補が多ければ、先に `modelhead.py` で模型に描いて絞ります
-5. **候補が数個残ったとき:** `race.py` が、欄ごとに、その欄が効く区間だけで比べます
-6. **細かい違いを見る:** 対の比べ（6.2・6.3）で差が残ったら、`pairdiff.py solve`・`ties` で値を探し、替えた値で録り直します
-7. **深い C.SL を決める:** C.SL が 13 以上か、13 以上の値と見分けられていない音色は、ここまでの比べでは 1 段の違いが見えません。段の大きさが音の頭より 30〜50dB 下で、録音の雑音に埋もれるためです。
-   値のファイルの C.SL を候補の並び `[13, 14, 15]` にしてから、`slcheck.py` で決めます（12 も残っていれば 12 から並べ、`--sls 12,13,14,15` を付けます）
-   ```
-   py estimate/slcheck.py --values V.json --patch 11 --port P --device N --out D/sl11.wav --hold 1.0 --json D/sl11.json
-   py estimate/regimage.py apply V.json D/sl11.json
-   ```
-   - 内蔵音色と、C.SL だけを 13・14・15 にした写しを同じ曲に並べます。離す直前のキャリアの線の大きさと、離してから消えるまでの時間を、音ごとの位相を揃えて平均して比べます
-   - `--hold`（押す長さ）は、SL に着くまで取ります。この表では、YM2423 の 2 で 1.4 秒、11 で 1.0 秒、14 で 2.4 秒、YMF281 の 14 で 1.0 秒でした。足りなければ「still falling」と出て、決めずに止まります
-   - 写しどうしを見分けられない録音でも、決めずに止まります。`--repeat` で音を増やします
-   - 先に `--truth 14` で、答えの分かる音を当てられるかを見ます
-8. **同じ音になる値をそろえる:** `samesound.py map` と `pairdiff.py ties` で、鳴らし通した音で同じに聞こえる値を出し、6.4 の規則で 1 つに決めます。残った値の違いは、5.7 で音の途中に音色を替えて読みます
+```
+py estimate/fitloop.py V.json --dir D/fit --patches 1,...,15 --port P --device N
+```
+
+`fitloop.py` は、音色ごとに次を合うまで繰り返します。V.json は書き換わるので、写しを取っておきます（候補の並びは 5.8 で使います）。止まったら、同じコマンドで続きから回せます。
+
+1. **空いた欄を埋める**: `voicefit.py fit`。決まっていない欄を組ごとに振り、近い値に置き換えることを繰り返します。曲が長くなりすぎる組は、内蔵でない方の音の繰り返しを自動で減らし、それでも収まらなければ飛ばして名前を出します。
+   モジュレータの TL は、SL や KSL との組で、離れた値が同じ音に近くなることがあります（TL の 4 段と SL の 1 段はどちらも 3dB。KSL の減りも、1 つのブロックだけなら TL で埋め合わせられる）。そうなる組も、自動で足して振ります
+2. **確かめる**: `voicefit.py check`（6.1）
+3. **外れた欄を探す**: 合わなければ `widescan.py` が、1 欄ずつ全部の値を試します。**いちばん良くなる 1 欄だけを替えて**、2 に戻ります。同じくらい良くなる値が並べば、録音の読みで候補に残っていた値を採ります。空いた欄を広げて振り直すと、別の組み合わせに落ち着くことがあります。外れているのは、5.2 で決めた欄のこともあります
+4. **check を録り直す**: check が線のすぐ外で、`widescan.py` の録音ではいまの値が合い、替えて良くなる欄も無いときは、値を触る前に check を 1 度だけ録り直します（YM2413B の 11 は +2.0dB から +0.4dB になりました）
+5. **AM・VIB**: 決まっていなければ、LFO を動かした `voicefit.py sweep --lfo` で振ります
+
+模型では `--fit-repeat 1` を付けます。録音の雑音が無いので、繰り返しは要りません。`--workers 4` のように書くと、音色を並べて回します（模型だけ）。
+
+1 本ずつ手で回すときは、次の形です。`--start` で出発点を、`--range` で候補の幅を渡せます。
+
+```
+py estimate/voicefit.py fit --values V.json --patch 1 --port P --device N --out D/fit1 --json D/fit1.json
+py estimate/regimage.py apply V.json D/fit1.json
+```
+
+これで合わない音色には、次の道具があります。
+
+- **頭だけが合わないとき:** `headprobe.py` が、立ち上がりで揃えて頭の数 ms を比べます。帰還が強く、頭が雑音になる音色は、`headhit.py` で多くの内蔵の音から同じ波形の相手を探します。候補が多ければ、先に `modelhead.py` で模型に描いて絞ります
+- **候補が数個残ったとき:** `race.py` が、欄ごとに、その欄が効く区間だけで比べます
+- **深い C.SL が 5.7 で決まらないとき:** C.SL が 13 以上か、13 以上の値と見分けられていない音色は、check では 1 段の違いが見えません。段の大きさが音の頭より 30〜50dB 下で、録音の雑音に埋もれるためです。
+  値のファイルの C.SL を候補の並び `[13, 14, 15]` にしてから、`slcheck.py` で決めます（12 も残っていれば 12 から並べ、`--sls 12,13,14,15` を付けます）
+  ```
+  py estimate/slcheck.py --values V.json --patch 11 --port P --device N --out D/sl11.wav --hold 1.0 --json D/sl11.json
+  py estimate/regimage.py apply V.json D/sl11.json
+  ```
+  - 内蔵音色と、C.SL だけを 13・14・15 にした写しを同じ曲に並べます。離す直前のキャリアの線の大きさと、離してから消えるまでの時間を、音ごとの位相を揃えて平均して比べます
+  - `--hold`（押す長さ）は、SL に着くまで取ります。この表では、YM2423 の 2 で 1.4 秒、11 で 1.0 秒、14 で 2.4 秒、YMF281 の 14 で 1.0 秒でした。足りなければ「still falling」と出て、決めずに止まります
+  - 写しどうしを見分けられない録音でも、決めずに止まります。`--repeat` で音を増やします
+  - 先に `--truth 14` で、答えの分かる音を当てられるかを見ます
 
 ### 5.5 リズム
 
@@ -207,14 +259,14 @@ SD のように DR と SL が音に出ない組は、6.4 の規則で 0 にし�
 | まとまり | YM2413B | YMF281 | YM2423 | VRC7（模型） | 計 |
 |---|---|---|---|---|---|
 | 5.2 録音から読む | 238 | 210 | 207 | 150 | 805 |
-| 5.3 読めない音色 | 36 | 84 | 100 | 125 | 345 |
-| 5.4 波形の比べ | 42 | 48 | 36 | 57 | 183 |
+| 5.3 読めない音色 | 37 | 84 | 100 | 125 | 346 |
+| 5.4 波形の比べ | 41 | 48 | 36 | 57 | 182 |
 | 5.7 途中で替えて読む | 16 | 18 | 17 | 28 | 79 |
 | この章に無い道具 | 28 | 0 | 0 | 0 | 28 |
 
+- この表の値は、5.1 の順ではなく、5.2・5.3 の全部の道具、5.4、6.2 の比べ、5.7 の順で決めました。VRC7 と YM2413B は、5.1 の順で回し直しても同じ値になっています
 - 5.7 の欄のうち、VRC7 の 1・4・7・8 番のキャリアの EGT・RR の 8 欄は、6.4 の「離してから減り始めるのが 1 標本だけ違う」組を、模型の描画で見分けて決めたものです
-- 「この章に無い道具」の 28 欄は、YM2413B のキャリアの KSR・DR・SL・EGT・RR と、13 番の AM・VIB です。ほかの 3 チップでは、同じ欄を 5.2〜5.4 と 5.7 の道具で決めています。YM2413B でも、この章の道具だけで 28 欄が全部読めるかは確かめていません（**未検証**）。
-  値は、ほかの欄と同じく 6 章の check に合格しています
+- 「この章に無い道具」の 28 欄は、YM2413B のキャリアの KSR・DR・SL・EGT・RR と、13 番の AM・VIB です。5.1 の順で回し直したときに、この章の道具だけで 28 欄とも同じ値になりました
 
 ### 5.7 鳴らし通した音には出ない欄を、途中で替えて読む
 
@@ -222,19 +274,34 @@ SL が 0 の音色の DR、DR が 0 の音色の SL、キャリアより早く�
 エンベロープは、音色を替えても段と深さが続き、速さと SL だけが新しい音色のものになるからです。
 `hiddeneg.py` は、自分のユーザー音色で決まった段と深さに置いた音を内蔵音色に替え、決まった時間の後に、深さを止めて読むユーザー音色に替えます。
 
-| 決める欄 | 置いておく所 | 形 | 答えの分かる音で、答えが候補に入った数 |
-|---|---|---|---|
-| DR・KSR、SL の範囲 | 0dB と、SL より深い減衰の途中 | `rom` をブロック 2・4・6 で録り、`join` で合わせる | 実チップ 36 / 36 |
-| 速い DR（`join` が「8..15」と出すもの） | 同じ | `fast`、12 以上は `edge` | `fast` は模型 30 / 30、`edge` は模型 24 / 24・実チップ 8 / 8 |
-| DR が 0 の演算子の SL | いろいろな深さの減衰の途中 | `sl` | 模型 7 / 7 |
-| 深い SL（6 以上） | 同じ | `deep` | 模型 48 / 48、実チップ 12 / 12 |
-| EGT・RR（持続の段の速さ） | 持続の段 | `hold` | 模型 72 / 72、実チップ 27 / 30 |
-| モジュレータの AR・KSR | 上がる途中 | `attack` | 模型 52 / 52、実チップ 21 / 21 |
+```
+py estimate/hiddeneg.py all --port P --device N --out D/hid --json D/hidden.json
+```
+
+`all` は、下の読みを決まった順で続けて回し、30 個の演算子の答えを 1 つの JSON にまとめます。値のファイルは要りません。1 回に、RE1 で約 30 分、模型で約 10 分かかります。
+
+| 読み | 決める欄 | 置いておく所 | `all` が回す演算子 | 答えの分かる音で、答えが候補に入った数 |
+|---|---|---|---|---|
+| `rom` をブロック 2・4・6 で録り、`join` で合わせる | DR・KSR、SL の範囲 | 0dB と、SL より深い減衰の途中 | 全部 | 実チップ 60 / 60 |
+| `fast` | 速い DR（`join` が「8..15」と出すもの） | 同じ | DR が 8 以上に絞れたもの | 模型 30 / 30 |
+| `edge` | もっと速い DR（12 以上） | 同じ | `fast` の候補に 12 以上が残ったもの | 模型 24 / 24、実チップ 20 / 20 |
+| `sl` | DR が 0 の演算子の SL | いろいろな深さの減衰の途中 | DR が 0 で、SL が決まらないもの | 模型 7 / 7 |
+| `deep` | 深い SL（6 以上） | 同じ | SL の候補に 6 以上が残ったものと、`sl` でどの深さでも止まらなかったもの | 模型 48 / 48、実チップ 24 / 24 |
+| `hold` | EGT・RR（持続の段の速さ） | 持続の段 | `rom` で持続の段の速さが決まらないもの | 模型 72 / 72、実チップ 39 / 42 |
+| `attack` | AR・KSR | 上がる途中 | 全部 | 模型 52 / 52、実チップ 33 / 33 |
+
+- 自分の台では、先に `truth` と、`attack`・`edge`・`hold`・`deep` の `--truths` で、答えの分かる音が当たるかを見ます
+- **この段は 5.4 の前に回します。** 5.4 の道具は鳴らし通した音だけを見るので、鳴らし通した音に出ない欄を選べません。5.4 で AR・DR・KSR・SL・EGT・RR のどれかを替えたら、`assemble.py check` で、値がこの節の読みに入っているかを見ます
+- 答えの分からない所は候補の並びで出ます。AR の 12〜14 は、実チップでは分かれにくい所です。並びのまま残った候補は 5.8 で決めます
+- 片方の回だけ決まらなかった演算子は、その音色だけを `--patches` で 3 回目として録ります
+- `sl` は、DR が 0 の演算子だけに使います。DR が 0 でないと、替えている間に隣の段まで下がり、モジュレータでは外れます（YM2413B で 4 個のうち 3 個、VRC7 で 1 個）
+- `deep` で、どの深さでも止まらなければ、SL は 15 か、替える前に通り過ぎている 5 以下です。`rom` か `sl` の読みと合わせて絞ります。「1 か 2 か 15」のように残った候補は、5.4 と 5.8 で決めます
+- 弱い所: `hold` は、実チップの RR 8 以上で KSR 1 の答えを 3 つ外しました。`rom` の「8..15」は候補の幅で、答えではありません。DR 15 では、KSR が 0 か 1 かは分かりません（速さが頭打ちになるため）
+
+1 つの読みだけを回す形です。`5C` は 5 番のキャリア、`14M` は 14 番のモジュレータです。
 
 ```
-py estimate/hiddeneg.py rom --block 2 --values V.json --port P --device N --out D/h2.wav --json D/h2.json
-py estimate/hiddeneg.py rom --block 4 --values V.json --port P --device N --out D/h4.wav --json D/h4.json
-py estimate/hiddeneg.py rom --block 6 --values V.json --port P --device N --out D/h6.wav --json D/h6.json
+py estimate/hiddeneg.py rom --block 2 --port P --device N --out D/h2.wav --json D/h2.json
 py estimate/hiddeneg.py join --values V.json --takes D/h2.json,D/h4.json,D/h6.json
 py estimate/hiddeneg.py fast --patches 14M,5C --port P --device N --out D/hf.wav
 py estimate/hiddeneg.py edge --patches 1M,15M --port P --device N --out D/hq.wav
@@ -244,12 +311,35 @@ py estimate/hiddeneg.py hold --patches 1C,1M,2C,2M --values V.json --port P --de
 py estimate/hiddeneg.py attack --patches 5M,8M --values V.json --port P --device N --out D/ha.wav --json D/ha.json
 ```
 
-- `5C` は 5 番のキャリア、`14M` は 14 番のモジュレータです。自分の台では、先に `truth` と、`attack`・`edge`・`hold`・`deep` の `--truths` で、答えの分かる音が当たるかを見ます
-- **この段は最後に回します。** 5.4 の道具は鳴らし通した音だけを見るので、後から走らせると、ここで決めた AR と KSR が、鳴らし通した音で同じ値の中の小さい方に戻ることがあります
-- KSR は AR と DR の両方の速さに効きます。DR の読みで KSR が変わったら、AR を `attack` で読み直します
-- 値は、5.4 の結果と、この節の読みの全部に合う (AR, DR, KSR, SL, EGT, RR) の組から、6.4 の規則で 1 つ選びます。値のファイルには手で書きます
-- 弱い所: `hold` は、実チップの RR 8 以上で KSR 1 の答えを 3 つ外しました。`rom` の「8..15」は候補の幅で、答えではありません。DR 15 では、KSR が 0 か 1 かは分かりません（速さが頭打ちになるため）
-- 決めた値は、途中で音色を替えた対（6.2）で確かめます
+### 5.8 対の比べで直す
+
+check に合格した値にも、まだ外れが残っています。通しの YM2413B では、15 音色が全部合格した所で 3 音色（1・11・13）の 6 欄が外れていました。check の線は、内蔵音色どうしの揺れ（約 −20dB）より小さい違いを見ないからです。
+
+1. **全部の音色で対を録ります**（6.2）。短い音、長い音と、途中で替えた音 3 種（`--first 13@0.06`・`10@0.25`・`9@0.01`）です。途中で替えた音は、内蔵音色どうしの対照（`--null`）も録ります。RE1 で約 1 時間 45 分です
+2. **短い音・長い音で差の残った音色**（`now` で「places differ」と出る音色）は、`solve` で値を探します。見つけた値はユーザー音色で鳴らして確かめてから使います
+   ```
+   py estimate/pairdiff.py solve --values V.json --patch 11 --rec S_1.wav --out D/solve
+   ```
+3. **途中で替えた対で差の残った音色**は、5.7 の読みで候補が残った欄（並びで出た AR・KSR や SL）が外れています。候補を `pairturns.py` で比べます
+   ```
+   py estimate/pairturns.py V.json --dir D/turns --port P --device N "1:9@0.01:3:null;now;M.AR=13,M.KR=1;M.AR=14,M.KR=0"
+   ```
+   対照（`null`）、今の値（`now`）、候補を、交互に何度か録り、点の幅を並べます。候補の幅が対照の幅と重なれば、内蔵音色と同じです
+4. 値を替えた音色は、check と、短い音・長い音の対を録り直します
+5. どの候補も対照と見分けられなければ、6.4 の規則で 1 つにします
+
+- **1 回の録音の差だけで値を替えないでください。** 途中で替えた対の点は、同じ値どうしを録り直しただけで 10dB 以上動く音色があります（YM2413B の 6 では、内蔵音色どうしの 4 回が −12〜+2dB に散りました）。原因は分かっていません
+- モジュレータの TL の 4 段と SL の 1 段は、どちらも 3dB です。モジュレータの DR が速い音色では、「TL 7・SL 0」と「TL 3・SL 1」のような組が、頭の数 ms を除いて同じ音になります。`solve` は、この 2 つを一緒に振る組も試します
+- 模型では、内蔵音色とその値のユーザー音色を標本ごとに引けます。値が正しければ、差は全部 0 です
+  ```
+  py estimate/samplediff.py V.json --dir D/samples
+  ```
+  差が残った音色は、5.4 で見分けられなかった値が違います。候補を `--try` に並べて比べ直し、差が全部 0 になったものを採ります
+  ```
+  py estimate/samplediff.py V.json --dir D/samples --patches 1 --try "C.EG=1,C.RR=7;C.EG=1,C.RR=7,C.SL=2"
+  ```
+  候補は 2 種類です。1 つは、キャリアの EGT が 0 で RR が 0 か 1 の値を、「EGT 1・RR 7」に替えたものです（5.4 はこの 2 つを見分けられず、小さい方を入れます。違いは、音を離した時から出ます）。もう 1 つは、5.4 の前のファイルで並びのまま残っていた値です
+- 今の値のまわりで、録音と矛盾しない値を全部並べるには `pairdiff.py ties`、模型どうしで同じ音になる値を並べるには `samesound.py map` を使います
 
 ## 6. 確かめ（評価）
 
@@ -288,6 +378,7 @@ py estimate/pairdiff.py now --values V.json --patch 1,2,3 --rec S_1.wav
 - `now` が見るのは、鳴らし通した音だけです。DR・SL・AR の一部は、値が違っていてもここに出ません
 
 **途中で音色を替えた対:** `--first 13@0.06` を付けると、2 音とも内蔵音色 13 で鳴らし始め、0.06 秒後に、内蔵の的の音色と、その値のユーザー音色に替えます。5.7 で決めた欄を確かめる対です。
+`13@0.06` のほかに `10@0.25` と `9@0.01` でも録ります。1 つの形では、外れが見えないことがあります。
 
 ```
 py estimate/pairdiff.py record --values V.json --patch 7,8,10 --port P --device N --out F_1.wav --pairs 8 --blocks 2,4 --first 13@0.06
@@ -296,8 +387,9 @@ py estimate/specdiff.py --patch 7,8,10 --rec F_1.wav --null-rec null_F_1.wav
 ```
 
 - 始めの音色と替える時刻は、読みたい演算子が、確かめたい段の途中にあるように選びます。この表では、YM2413B のキャリアの DR に `13@0.06`、モジュレータの DR に `10@0.25`、モジュレータの AR に `9@0.01` を使いました
-- `specdiff.py` は、短い窓の振幅スペクトルの差が、対の揺れ（雑音）をどれだけ越えるかを出します。決まった判定の線はありません。同じ条件の内蔵音色どうし（`--null`）の数と比べます
-- 模型（VRC7）では、`--null` の録音と付けない録音が同じ書き込みの時刻になるので、2 つの WAV を標本ごとに引けます。値が正しければ、差は 0 です
+- `specdiff.py` は、短い窓の振幅スペクトルの差が、対の揺れ（雑音）をどれだけ越えるかを出します。決まった判定の線はありません。同じ条件の内蔵音色どうし（`--null`）の数と比べます。
+  この数は、録り直すだけで 10dB 以上動く音色があります。差が残ったと見る前に、`pairturns.py` で対照と交互に 3〜4 回録り、幅を比べます（5.8）
+- 模型（VRC7）では、`--null` の録音と付けない録音が同じ書き込みの時刻になるので、2 つの WAV を標本ごとに引けます（`samplediff.py`）。値が正しければ、差は 0 です
 
 **判定の線の決め方:** 線は、偶然に「差が残る」と出る音色が 5% 以下になるように決めました。台や、対の数・高さの数を変えたら決め直します。
 
@@ -335,7 +427,8 @@ py estimate/pairdiff.py env --patch 1,...,15 --rec S_1.wav S_4.wav ... --null-re
 - いつも同じ音になる組（音で区別できない組）: MULT の 11・13・15 は 10・12・14 にする。モジュレータの EGT 1 は「EGT 0・RR 0」にする（模型の 1,600 音で同じ結果）
 - 鳴らし通した音では同じになる組（SL が 0 の音の DR、DR・EGT・RR がすべて 0 の音の SL など）: 音の途中で音色番号を替えると違いが出る。5.7 の読みで決める。リズムは途中で替えた音を測っていないので、0 にする
 - キャリアの「EGT 0・RR 0」と「EGT 1・RR 7」: 離してから減り始めるのが 1 標本だけ違う。模型では、同じ書き込みの時刻の内蔵音色と標本ごとに比べて決める（VRC7 の 1・4・7・8 は「EGT 1・RR 7」）。実チップでは見分けられないので「EGT 0・RR 0」にする
-- 測った範囲で見分けられなかった値: 6.1〜6.3 の比べで区別できなかった値の中から、8 バイトを 00h から順に比べて最も小さくなるものを選ぶ
+- ほかの読みで決まる値: 鳴らし通した音では見分けられなくても、TEST（0Fh）で音を平らにした読み（`b0fit.py`）や 5.7 の読みで 1 つに決まる欄は、その値にする。YM2413B の 8 のモジュレータの FB は、鳴らし通した音では 2 と 4 が同じに聞こえ、`b0fit.py` の読みは 4 だけに合う
+- 測った範囲で見分けられなかった値: 上のどれでも決まらず、6.1〜6.3 の比べでも区別できなかった値の中から、8 バイトを 00h から順に比べて最も小さくなるものを選ぶ
 - 選んだ値以外も同じ音になる欄は、表に「同じに聞こえる値」として残す
 
 ## 7. 期待される結果
@@ -355,7 +448,7 @@ py estimate/pairdiff.py env --patch 1,...,15 --rec S_1.wav S_4.wav ... --null-re
 
 **対の比べ（6.2）。** 差が残らなかった音色は、YM2413B 14 / 15、YMF281 14 / 15、YM2423 14 / 15 でした。
 
-- これは、下の 5 音色と、その次の 4 音色と、途中で替えた音で決め直した 28 音色を直す前の値で測った数です
+- これは、下の 5 音色と、その次の 4 音色と、途中で替えた音で決め直した 28 音色を直す前の値で測った数です。YM2413B は、今の値で録った対（短い音・長い音）では、15 音色とも差が残りませんでした
 - 残った 3 つは、YM2413B の 11（長い音、+8.4dB）、YM2423 の 9（短い音、+10.4dB）、YMF281 の 14（長い音、+7.7dB）です。前の 2 つは、同じ値で録った別の録音では同じ所に差が出ませんでした。
   YMF281 の 14 は、同じ値の長い音を録り直していません。偶然に越える音色の見込みは 45 音色 × 3.6% ≈ 1.6 音色です
 
@@ -374,7 +467,7 @@ py estimate/pairdiff.py env --patch 1,...,15 --rec S_1.wav S_4.wav ... --null-re
 - **直す前の値も check には合格していました。** 細かい違いの根拠は、check ではなく、対の比べ（6.2・6.3）です
 - 台ごとに限界を取り直すので、判定の線（+1.5dB）は台ごとに使えます。点の数字は RE1 と MGA で直接比べず、合否と、外れる音色・高さで比べてください
 
-**深い C.SL を直した 4 音色。** 5.4 の 7 の比べ（`slcheck.py`）で、キャリアの SL を 1 段ずつ直しました。RE1 で、ブロック 6・7、8 音ずつです。
+**深い C.SL を直した 4 音色。** 5.4 の `slcheck.py` の比べで、キャリアの SL を 1 段ずつ直しました。RE1 で、ブロック 6・7、8 音ずつです。
 
 | 音色 | 前 → 後 | 距離 D（写しの SL 13 / 14 / 15。18.5 以下なら合う） | 段の大きさ（ブロック 7。内蔵 / 直す前の値 / 直した値、dBFS） |
 |---|---|---|---|
@@ -415,10 +508,10 @@ py estimate/pairdiff.py env --patch 1,...,15 --rec S_1.wav S_4.wav ... --null-re
 
 - **台の癖:** RE1 の台で録ると、内蔵音色の音にだけ、キーオンで小さな段差（1 音の山の約 1〜2%、時定数 8.5ms）が乗ります。チップの性質ではありません（SPFM Light と MGA では出ません）。`pairdiff.py` は、この段差を引いてから数えます
 - **MGA の録音の頭のずれ:** MGA で録ると、曲に対する録音の頭のずれが回ごとに 0.55〜0.69 秒と変わります。`pairdiff.py` と `voicefit.py` は広く探しますが、ほかの道具は狭い範囲しか探さないものがあります
-- **推定の再現:** 5 章の手順を、空の値から最後まで続けて回したことはありません。確かめは、3 章と、6.1・6.2 の録音と読み取り（途中で音色を替えた対を除く）を、YM2413B で書いたとおりに回して結果が出ることを確かめています
+- **推定の再現:** 5 章の手順を空の値から最後まで続けて回したのは、模型の VRC7 と、RE1 の台の YM2413B だけです。YMF281・YM2423 と、ほかの台では回していません（**未検証**）。リズム（5.5）は、その通しに入っていません
 - **個体:** YM2413B の値は、YM2413B と YM2413-M の 1 個ずつで確かめました。ただし、5.7 の読みと、それで決め直した値の確かめは YM2413B だけです。YMF281 の 7 章の結果は YMF281B-D のもので、YMF281-D で録ったものはその場所に書いています。推定に使った YMF281 の録音には、2 個のどちらで録ったかを区別していないものがあります。YM2423 は 1 個（YM2423B-X）だけです
 - **途中で替えた音:** 音の途中の替え方は、5.7 と 6.2 に書いた形だけを確かめています。リズムの音色は測っていません
 - **VRC7:** 実チップを測っていません。模型（Nuked-OPLL）の描画から推定しています
 - **細かさ:** 「同じに聞こえる値」は、測った細かさ（−25〜−45dB）の中で区別できなかったという意味です。もっと細かく測れば区別できる可能性があります
 - **YMF281 の 15:** check に合っていません（+9.5dB）。対の比べ（6.2）では、短い音・長い音・途中で替えた音とも、録り直しても残る差はありませんでした。check に合わない理由は分かっていません
-- **深い C.SL:** YM2423 の 2・11・14 と YMF281 の 14 は、5.4 の 7 と 5.7 の 2 つの形で読み、同じ値になりました。YMF281 の 2・3・10・13・15、YM2423 の 13、VRC7 の 6・14 のキャリアと、YMF281 の 10、YM2423 の 11・13、VRC7 の 6 のモジュレータの SL は、5.7 の形だけで決めています
+- **深い C.SL:** YM2423 の 2・11・14 と YMF281 の 14 は、`slcheck.py`（5.4）と 5.7 の 2 つの形で読み、同じ値になりました。YMF281 の 2・3・10・13・15、YM2423 の 13、VRC7 の 6・14 のキャリアと、YMF281 の 10、YM2423 の 11・13、VRC7 の 6 のモジュレータの SL は、5.7 の形だけで決めています

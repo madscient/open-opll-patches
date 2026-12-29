@@ -49,11 +49,14 @@ LFO を動かしたまま、どの音も同じ位相から鳴るので、AM・VI
 
 --start は、振る欄の出発点を渡す（渡さなければ START か、候補の最初の値）。--truth でも的は変えない。
 --first は、欄の組を GROUPS より先にまとめて振る（含まれる GROUPS の小さい組は振らなくなる）。--range は、振る欄の候補を絞る。
-組を大きくすると曲が MAX_SONG_SECONDS を越えるので、--range で絞るか --repeat を下げる。
+組を大きくして曲が MAX_SONG_SECONDS を越えるときは、収まるまで --repeat を自動で減らす（画面に出る）。1 でも収まらない組は振らずに残し、結果の "skipped" に
+名前を書くので、--range で候補を絞って回し直す。
 
 fit は、values で決まっていない欄（と --free の欄）を GROUPS の組ごとに振り、最も差の小さい値に置き換えることを、どの組も値が動かなくなる
 まで繰り返す。速さは AR・DR と KSR の両方で決まり、1 つのブロックでは分けられないので、いつも --blocks の全部のブロックで鳴らす。候補は
 ブロックの間の平均で並べる。組ごとに、最後の値のまわりで区別できない値を全部出す。
+M.TL は 4 段おきに振ってから最良の周りに絞るが、離れた値が同じ音に近いことがある（TL の 4 段と SL の 1 段、1 つのブロックでの KSL の減り）。M.SL・M.KSL と
+一緒に振るときは、いまの値とそうなる組を、絞った幅の外でも足す（with_ridge）。
 
     py estimate/voicefit.py check --values V.json --patch K --port P --device N --out REC.wav [--set FIELD=V,...] [--blocks 4] [--hold 1.5]
         [--truth] [--json OUT]
@@ -109,6 +112,14 @@ RANGES = {}                          # --range で絞った欄の候補
 # 候補がこれより多い欄（M.TL の 64）は、組で振る前に COARSE_STEP おきに振り（候補の少ない組の相手とは組で）、最良の周りの ±COARSE_STEP に絞る
 COARSE_OVER = 16
 COARSE_STEP = 4
+# TL の 4 段と SL の 1 段はどちらも 3dB。モジュレータの DR が速いと、下がりきった後は TL + 4 × SL の等しい値が同じ音になり、頭の数 ms でしか分かれない。粗い段は
+# SL を出発点のまま振るので、SL が違うと正しい TL が絞った幅の外に残る（YM2413B の 11 の SL 1・TL 3 が、SL 0・TL 8 の周りの 4〜12 から外れた）
+TL_PER_SL = 4
+RIDGE = 2                            # その並びの、前後に足す TL の段
+# KSL 2 の、ブロック 7 での減り（dB）。F ナンバーの上位 4 ビットごと。ブロックが 1 つ下がるごとに 3dB 小さくなり、0 で止まる。KSL 1 は半分、KSL 3 は倍
+KSL_DB = (0, 9, 12, 13.875, 15, 16.125, 16.875, 17.625, 18, 18.75, 19.125, 19.5, 19.875, 20.25, 20.625, 21)
+KSL_SCALE = (0, 0.5, 1, 2)
+TL_DB = 0.75
 # 1 回の曲の長さの上限（秒）。模型の描画の比べは曲 1 秒あたり約 9MB を使い（624 秒の曲で山が 5.5GB）、1024 音色の組（約 9000 秒）は 6 時間進まなかった
 MAX_SONG_SECONDS = 1200
 UNSEEN = {"C.AM", "C.PM", "M.AM", "M.PM"}     # LFO を止めたこの形では見えない（--lfo なら見える）
@@ -126,6 +137,10 @@ SPEC_LOW, SPEC_HIGH, SPEC_STEP = 150.0, 20000.0, 2 ** (1 / 6)
 ENV_SMOOTH = 0.00025                 # 秒。包絡で揃えるときの均し
 LATE_KEY = 1.5                       # ms
 USELESS = -10.0                      # 的どうしの差がこれより大きい区間は比べない（dB）
+
+
+class SongTooLong(SystemExit):
+    """曲が MAX_SONG_SECONDS を越える"""
 
 
 def set_hold(hold):
@@ -397,6 +412,10 @@ def drop_late(plan, wav, log):
     return kept
 
 
+def seconds_of(plan):
+    return plan[-1][2] + NOTE_TICKS * EG_TICK / mf.RATE
+
+
 def is_model(port):
     return port.upper().startswith("MODEL:")
 
@@ -404,9 +423,8 @@ def is_model(port):
 def measure(target, voices, port, device, out, blocks, repeat, rom_repeat, log, how="wave"):
     """voices を的と比べる。(点の並び（限界からの差 dB。小さいほど近い）, 行を出す関数, 限界)。比べられない音色なら点は None"""
     sg, plan = song(target, voices, blocks, repeat, rom_repeat, LFO)
-    seconds = plan[-1][2] + NOTE_TICKS * EG_TICK / mf.RATE
-    if seconds > MAX_SONG_SECONDS:
-        raise SystemExit(f"the song would be {seconds:.0f} s (more than MAX_SONG_SECONDS {MAX_SONG_SECONDS}); narrow the ranges or lower --repeat")
+    if seconds_of(plan) > MAX_SONG_SECONDS:
+        raise SongTooLong(f"the song would be {seconds_of(plan):.0f} s (more than MAX_SONG_SECONDS {MAX_SONG_SECONDS}); narrow the ranges or lower --repeat")
     wav = Path(out)
     mf.record_if_needed(sg, wav, port, device)
     rate, x = hwcheck.read_wav(str(wav))
@@ -440,13 +458,49 @@ def measure(target, voices, port, device, out, blocks, repeat, rom_repeat, log, 
     return points.mean(axis=1), line, limit
 
 
-def sweep(target, voice, sweeps, port, device, out, blocks, repeat, rom_repeat, log, how="wave"):
-    """voice の sweeps の欄を振った音を、的と比べる。{'ok': 的と区別できない組, 'best': 最良の組, 'over': 最良の点, …}"""
+def fitting_repeat(target, voices, blocks, repeat, rom_repeat, log):
+    """曲が MAX_SONG_SECONDS に収まる、repeat 以下で最も大きい繰り返し（最小は 1）"""
+    asked = repeat
+    while repeat > 1 and seconds_of(song(target, voices, blocks, repeat, rom_repeat, LFO)[1]) > MAX_SONG_SECONDS:
+        repeat -= 1
+    if repeat < asked:
+        log(f"    each voice sounds {repeat} times, not {asked}: the song has to stay under {MAX_SONG_SECONDS} s")
+    return repeat
+
+
+def ksl_steps(ksl, blk):
+    """KSL の減りを TL の段で数えたもの（端数あり）"""
+    b, fnum = block_fnum(blk)
+    return KSL_SCALE[ksl] * max(0.0, KSL_DB[fnum >> 5] - 3 * (7 - b)) / TL_DB
+
+
+def with_ridge(sweeps, voice, full, blocks):
+    """sweeps の全部の組と、voice と同じ音に近い、離れた TL の組。full は絞る前の候補。
+    - M.SL と M.TL を振るとき: voice を通る TL + TL_PER_SL × SL の等しい並びの前後
+    - M.KSL と M.TL を振るとき: blocks のどれか 1 つで、TL と KSL の減りの和が voice と等しい組。voice がその 1 つだけで合っていれば、正しい値はこの中にある"""
     names = [n for n, _ in sweeps]
     combos = list(itertools.product(*[r for _, r in sweeps]))
+    if "M.TL" not in names:
+        return combos
+    j, more = names.index("M.TL"), []
+    if "M.SL" in names:
+        i = names.index("M.SL")
+        more += [(c, voice["M.TL"] - TL_PER_SL * (c[i] - voice["M.SL"]) + d) for c in combos for d in range(-RIDGE, RIDGE + 1)]
+    if "M.KSL" in names:
+        i = names.index("M.KSL")
+        level = {(c, b): voice["M.TL"] + ksl_steps(voice["M.KSL"], b) - ksl_steps(c[i], b) for c in combos for b in blocks}
+        more += [(c, int(r(v))) for (c, _), v in level.items() for r in (np.floor, np.ceil)]
+    return list(dict.fromkeys(combos + [c[:j] + (tl,) + c[j + 1:] for c, tl in more if tl in full["M.TL"]]))
+
+
+def sweep(target, voice, sweeps, port, device, out, blocks, repeat, rom_repeat, log, how="wave", combos=None):
+    """voice の sweeps の欄を振った音を、的と比べる。combos を渡せば、全部の組の代わりにその組を鳴らす。
+    {'ok': 的と区別できない組, 'best': 最良の組, 'over': 最良の点, …}"""
+    names = [n for n, _ in sweeps]
+    combos = combos or list(itertools.product(*[r for _, r in sweeps]))
     voices = [dict(voice, **dict(zip(names, c))) for c in combos]
     log(f"  {len(voices)} voices over {names}")
-    repeat = max(repeat, -(-MIN_NOTES[is_model(port)] // len(voices)))
+    repeat = fitting_repeat(target, voices, blocks, max(repeat, -(-MIN_NOTES[is_model(port)] // len(voices))), rom_repeat, log)
     mean, line, limit = measure(target, voices, port, device, out, blocks, repeat, rom_repeat, log, how)
     if mean is None:
         return {"names": names, "ok": [], "best": [voice[m] for m in names], "over": float("inf"), "all": [], "limit": limit}
@@ -503,38 +557,69 @@ def fit(values, k, voice, target, free, port, device, out, blocks, repeat, rom_r
         if names and names not in groups:
             groups.append(names)
     groups = [g for g in groups if not any(set(g) < set(h) for h in groups)]
-    ranges = {m: RANGES.get(m, allowed(values, k, m)) for m in free}
-    for c, m in enumerate(sorted(m for m in free if len(ranges[m]) > COARSE_OVER)):
+    full = {m: RANGES.get(m, allowed(values, k, m)) for m in free}
+    ranges = dict(full)
+    wide = sorted(m for m in free if len(full[m]) > COARSE_OVER)
+
+    def near(m):
+        return [u for u in full[m] if abs(u - voice[m]) <= COARSE_STEP]
+
+    def widened(m):
+        """値が絞った幅の端か外にあれば、その周りを足した幅。前の幅は残す（ほかの欄が違ううちの最良に付いて動くと、正しい値を外へ出すことがある）"""
+        return ranges[m] if ranges[m][0] < voice[m] < ranges[m][-1] else sorted({*ranges[m], *near(m)})
+
+    def voices_of(names, combos):
+        return {tuple(sorted(dict(voice, **dict(zip(names, c))).items())) for c in combos}
+    for c, m in enumerate(wide):
         partners = list(dict.fromkeys(q for g in GROUPS if m in g for q in g if q != m and q in free and len(ranges[q]) <= COARSE_STEP))
         r = sweep(target, voice, [(m, ranges[m][::COARSE_STEP])] + [(q, ranges[q]) for q in partners], port, device, f"{out}_c{c}.wav",
                   blocks, repeat, rom_repeat, log, how)
         voice = dict(voice, **dict(zip(r["names"], r["best"])))
-        ranges[m] = [u for u in ranges[m] if abs(u - voice[m]) <= COARSE_STEP]
+        ranges[m] = near(m)
         log(f"  coarse {m}: {ranges[m][0]}-{ranges[m][-1]} around {voice[m]}")
     best = None
     n = 0
-    last = {}
+    last, tried, skipped = {}, {}, {}
     for step in range(MAX_PASSES):
-        moved = False
+        ran = False
         for names in groups:
-            if names in last and last[names][0] == voice:
+            if names in skipped:
                 continue
+            same = names in last and last[names][0] == voice
+            wider = {m: widened(m) for m in names if m in wide}
+            if same and last[names][1]["ok"] and all(ranges[m] == r for m, r in wider.items()):
+                continue
+            ranges.update(wider)
             fixed = {m for g, (_, r) in last.items() if g != names and r["ok"] for i, m in enumerate(r["names"])
                      if len({c[i] for c in r["ok"]}) == 1 and r["ok"][0][i] == voice[m]}
             swept = [m for m in names if m not in fixed] or list(names)
-            r = sweep(target, voice, [(m, ranges[m]) for m in swept], port, device, f"{out}_s{n}.wav", blocks, repeat, rom_repeat, log, how)
+            sweeps = [(m, ranges[m]) for m in swept]
+            combos = with_ridge(sweeps, voice, full, blocks)
+            heard = voices_of(swept, combos)
+            if same and heard <= tried[names]:
+                continue
+            try:
+                r = sweep(target, voice, sweeps, port, device, f"{out}_s{n}.wav", blocks, repeat, rom_repeat, log, how, combos)
+            except SongTooLong as e:
+                log(f"  {swept} is left out: {e}")
+                skipped[names] = str(e)
+                continue
             n += 1
+            ran = True
+            tried[names] = tried.get(names, set()) | heard
             now = [voice[m] for m in swept]
             # 区別できない値の中に今の値があれば動かさない（同点の間を行き来しない）
             if now not in r["ok"] and r["best"] != now:
                 voice = dict(voice, **dict(zip(swept, r["best"])))
-                moved = True
             best = r["over"]
             last[names] = (voice, r)
             log(f"  -> {dict((m, voice[m]) for m in sorted(free))}; {best:+.1f} dB from the limit")
-        if not moved:
+        if not ran:
             break
-    res = {"voice": voice, "over": best, "groups": [{"names": list(r["names"]), "ok": r["ok"], "over": r["over"]} for _, r in last.values()]}
+    if skipped and not last:
+        raise SongTooLong(next(iter(skipped.values())))
+    res = {"voice": voice, "over": best, "groups": [{"names": list(r["names"]), "ok": r["ok"], "over": r["over"]} for _, r in last.values()],
+           "skipped": [list(g) for g in skipped]}
     if any(not g["ok"] for g in res["groups"]):
         log("  no match: some other field is wrong")
     return res

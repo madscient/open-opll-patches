@@ -1,12 +1,13 @@
 """鳴らし通した音には出ない DR・SL を、音の途中で音色を替えて読む。SL 0 の裏に隠れた DR、DR 0 の裏に隠れた SL、DR 0 と SL 0 の区別。
 
-    py estimate/hiddeneg.py rom --values V.json --port P --device N --out REC.wav --json OUT [--patches 1,...,15] [--seed 1] [--block 4] [--reuse-only]
+    py estimate/hiddeneg.py all --port P --device N --out DIR --json OUT [--patches 1,...,15] [--reuse-only]
+    py estimate/hiddeneg.py rom [--values V.json] --port P --device N --out REC.wav --json OUT [--patches 1,...,15] [--seed 1] [--block 4] [--reuse-only]
     py estimate/hiddeneg.py join --values V.json --takes A.json,B.json,...
-    py estimate/hiddeneg.py fast --patches 14M,5C,... --port P --device N --out REC.wav [--seed 1] [--reuse-only]
+    py estimate/hiddeneg.py fast --patches 14M,5C,... --port P --device N --out REC.wav [--seed 1] [--reuse-only] [--json OUT]
     py estimate/hiddeneg.py fast --truths 10 --port MODEL:OPLL --out REC.wav [--seed 1]
-    py estimate/hiddeneg.py edge --patches 1M,15M,... --port P --device N --out REC.wav [--truths 8] [--seed 1] [--reuse-only]
+    py estimate/hiddeneg.py edge --patches 1M,15M,... --port P --device N --out REC.wav [--truths 8] [--seed 1] [--reuse-only] [--json OUT]
     py estimate/hiddeneg.py attack --patches 5M,8M,... --values V.json --port P --device N --out REC.wav [--truths 8] [--seed 1] [--lengths 0,1] [--repeat 2] [--from-ar 3] [--reuse-only] [--json OUT]
-    py estimate/hiddeneg.py sl --patches 9M,... --port P --device N --out REC.wav [--seed 1] [--block 4] [--reuse-only]
+    py estimate/hiddeneg.py sl --patches 9M,... --port P --device N --out REC.wav [--seed 1] [--block 4] [--reuse-only] [--json OUT]
     py estimate/hiddeneg.py deep --patches 13C,11M,... --values V.json --port P --device N --out REC.wav [--truths 6] [--seed 1] [--block 4] [--depths 40,44.5,0.5] [--repeat 4] [--reuse-only] [--json OUT]
     py estimate/hiddeneg.py hold --patches 6M,... --port P --device N --out REC.wav [--values V.json] [--truths 8] [--seed 1] [--block 4] [--reuse-only] [--json OUT]
     py estimate/hiddeneg.py truth --port P --device N --out REC.wav [--truths 10] [--seed 1] [--block 4] [--reuse-only] [--json OUT]
@@ -28,10 +29,18 @@ SL より深い所から始めた減衰の段は、SL で止まらずに内蔵�
   深い SL の音色は SL で止まる
 - ref: 的を挟まない（下ごしらえ → 読み取り）。深さの基準
 
-rom は 1 回の録音を読む。join は、ブロックや順の違う回をまとめ、どの回とも合う (DR, KSR)・SL・持続の段の速さを出す。値のファイルの値が入っているかを並べるので、別の読み方で決めた値との突き合わせになる。
+all は、下の読みを続けて回し、演算子ごとの答えを 1 つの JSON にまとめる（assemble.py が読む）。値のファイルは要らない。録音は DIR に置く。順と、どの演算子に何を回すか:
+1. rom をブロック 2・4・6 で録り、join と同じ判定で、どの回とも合う (DR, KSR, SL, 持続の段の速さ) を出す
+2. DR が 1 つに決まらず全部 8 以上なら fast。その候補に 12 以上が残れば edge
+3. DR が 0 だけで SL が決まらなければ sl。どの深さでも止まらなければ、続けて deep。DR が 0 でなければ、SL が決まらず全部 6 以上のときと、DR が 1 つに決まっていて SL の候補に 6 以上が
+   混じるとき（rom は浅い SL と深い SL を分けられず、「1 か 2 か 7 以上」のように出すことがある）に deep。持続の段の速さが決まらなければ hold
+4. attack は全部の演算子
+
+rom は 1 回の録音を読む。--values が無ければ、AR が分からないので key の音を 3 秒押す。join は、ブロックや順の違う回をまとめ、どの回とも合う (DR, KSR)・SL・持続の段の速さを出す。値のファイルの値が入っているかを並べるので、別の読み方で決めた値との突き合わせになる。
 fast は、rom で「速い」としか出ない DR のためのもので、的の間だけブロックを 1 か 4 に替え、数 ms ずつ振る。
 edge は、fast でも底まで落ちてしまう DR 12 以上のためのもの。的の長さを 1ms 前後にし、同じ録音の中の、DR のレジスタ 1 つだけを書き替えて作った DR 12〜15 と比べる（どちらも書き込み 1 回どうしの間なので、
 書き込みにかかる時間が打ち消し合う）。--truths を付けると、同じ作り方の DR 11〜15・KSR 0・1 を、物差しと別に混ぜて採点する。sl は、DR 0 の演算子の SL を、替えるときの深さを振って読む（同じ段のときだけ持続の段に移る）。
+どの深さでも移らなければ、替えた深さの無い SL を候補に残す。DR が 0 でない演算子には使わない（的の間に下がって隣の段に入り、モジュレータでは外れることがある）。
 attack は AR を読む。攻撃の段も音色を替えて続き、AR 0 のユーザー音色に替えるとそこで止まる。読む側だけを AR 0 でキーオンして 48dB の底に止め、的の長さだけ内蔵音色で上がらせ、また止めて深さを読む。
 相手の演算子の速さに隠れないので、キャリアより早く立ち上がるモジュレータの AR も読める。答えは、AR・DR のレジスタ 1 つだけを書き替えて作った AR 3〜15・KSR 0・1 のうち、上がり方の最も近いもの。
 実チップで分かれにくい AR 12〜14 は、--lengths 0,1 --repeat 20 --from-ar 11 のように、いちばん短い長さ（ミリ秒）だけを、速い物差しだけと、何度も並べて比べる。
@@ -39,11 +48,12 @@ hold は、持続の段の速さ（EGT 0 なら RR、EGT 1 なら 0）を読む�
 SL が深くて、ふつうに鳴らした音では持続の段に届かない音色の RR が読める。
 deep は、SL 6 以上の SL を読む。替えるときの深さを 18〜44dB に振り、替えた後に持続の段に移ったかを見る。深い所では DR 9 にしても落ちる余地が無いので、印を逆にする
 （読み取りは DR 0 なので減衰の段は止まったまま、EGT を 0 にすると持続の段だけが RR 9 で落ちる）。モジュレータは TL 0 で読む。
-どの深さでも移らなければ SL 15。
+どの深さでも移らなければ SL 15 か、替える前に通り過ぎている SL 5 以下。この 2 つは deep では分かれない（rom か sl で分ける）。
 truth と fast --truths は答えをユーザー音色で作る（8 個の書き込みで替わるので、実チップでは数 ms かかる。fast の長さではそれが効くので、fast --truths は模型だけで使う）。
 """
 import argparse
 import functools
+import itertools
 import json
 import sys
 from collections import defaultdict
@@ -385,9 +395,62 @@ def truth_voice(rng):
     return v
 
 
+def slower_attack(voice):
+    """2 つの演算子の遅い方の AR。決まっていなければ 0（いちばん長く押す）"""
+    ars = [voice["C.AR"], voice["M.AR"]] if voice else [None]
+    return min(ars) if all(isinstance(a, int) for a in ars) else 0
+
+
+def read_all(args):
+    """rom から attack までを続けて回し、演算子ごとの候補を 1 つの JSON にまとめる。--patches は 3（両方の演算子）か 11C の形"""
+    folder = Path(args.out)
+    folder.mkdir(parents=True, exist_ok=True)
+    ops = [o for q in args.patches.split(",") for o in ([q] if q[-1] in "CM" else [q + "C", q + "M"])]
+
+    def take(name, cmd, names, *more):
+        if not names:
+            return {}
+        out = folder / f"{name}.json"
+        print(f"[{cmd}] {','.join(names)}", flush=True)
+        main([cmd, "--patches", ",".join(names), "--port", args.port, "--device", args.device, "--out", str(folder / f"{name}.wav"), "--json", str(out), *more,
+              *(["--reuse-only"] if args.reuse_only else [])])
+        found = json.loads(out.read_text(encoding="utf-8"))
+        return found if cmd == "rom" else found.get("ops", found)
+
+    patches = sorted({o[:-1] for o in ops}, key=int)
+    takes = [take(f"h{b}", "rom", patches, "--block", str(b)) for b in mf.EG_BLOCKS]
+    rom = {o: [c for c in itertools.product(range(16), (0, 1), range(16), range(16)) if agree([(t["block"], t["ops"][o]) for t in takes], o[-1], *c)] for o in ops}
+    dr, sl, rate = ({o: {c[i] for c in v} for o, v in rom.items()} for i in (0, 2, 3))
+    quick = [o for o in ops if len(dr[o]) > 1 and min(dr[o]) >= 8]
+    fast = take("hf", "fast", quick)
+    edge = take("hq", "edge", [o for o in quick if max(c[0] for c in fast[o]["near"]) >= 12])
+    still = [o for o in ops if dr[o] == {0} and len(sl[o]) > 1]
+    level = take("hs", "sl", still)
+    low = [o for o in ops if (not level[o]["stays"] if o in still else len(sl[o]) > 1 and (min(sl[o]) >= 6 or max(sl[o]) >= 6 and len(dr[o]) == 1))]
+    if low:
+        # deep は、替えてからの短い間に下がる量を DR・KSR から出す。候補が残っていれば遅い方で足りる
+        known = {}
+        for o in low:
+            known.setdefault(o[:-1], {}).update({f"{o[-1]}.{n}": x for n, x in zip(("DR", "KR", "SL"), min(rom[o])[:3])})
+        (folder / "deep_values.json").write_text(json.dumps(known), encoding="utf-8")
+    deep = take("hd", "deep", low, "--values", str(folder / "deep_values.json"))
+    hold = take("hh", "hold", [o for o in ops if len(rate[o]) > 1])
+    attack = take("ha", "attack", ops)
+    out = {}
+    for o in ops:
+        out[o] = {"rom": rom[o] or None, "fast": [fast[o]["near"], fast[o]["SL"]] if o in fast else None, "edge": edge[o]["DR"] if o in edge else None,
+                  "sl": level[o]["SL"] if o in level else None, "deep": deep[o]["SL"] if o in deep else None,
+                  "hold": hold[o]["ok"] or None if o in hold else None, "attack": attack[o]["near"] or None}
+        shown = {"DR": sorted(dr[o]), "SL": sorted(sl[o]), "rate": sorted(rate[o])}
+        print(f"  {o:4s} rom " + " ".join(f"{n} {v}" for n, v in shown.items()) + "".join(f" | {w} {v}" for w, v in out[o].items() if w != "rom" and v))
+    if args.json:
+        Path(args.json).write_text(json.dumps({"ops": out}), encoding="utf-8")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="音の途中の音色の切り替えで、隠れた DR・SL を読む")
-    ap.add_argument("cmd", choices=("rom", "join", "fast", "edge", "attack", "sl", "deep", "hold", "truth"))
+    ap.add_argument("cmd", choices=("all", "rom", "join", "fast", "edge", "attack", "sl", "deep", "hold", "truth"))
     ap.add_argument("--port")
     ap.add_argument("--device", default="0")
     ap.add_argument("--out")
@@ -413,17 +476,19 @@ def main(argv=None):
         ap.error("--port and --out are needed")
     if args.cmd == "fast" and given_truths and not args.port.upper().startswith("MODEL"):
         ap.error("fast --truths needs a model: on a chip the eight writes take as long as the lengths it reads")
-    if args.cmd in ("sl", "deep", "hold", "fast", "edge", "attack"):
-        return {"sl": find_sl, "deep": find_deep, "hold": find_hold, "fast": find_fast, "edge": find_edge, "attack": find_attack}[args.cmd](args)
+    if args.cmd in ("all", "sl", "deep", "hold", "fast", "edge", "attack"):
+        return {"all": read_all, "sl": find_sl, "deep": find_deep, "hold": find_hold, "fast": find_fast, "edge": find_edge, "attack": find_attack}[args.cmd](args)
     if args.cmd == "rom":
-        values = json.loads(Path(args.values).read_text(encoding="utf-8"))
         names = [int(k) for k in args.patches.split(",")]
-        targets, known = {k: k for k in names}, {k: values[str(k)] for k in names}
+        targets, known = {k: k for k in names}, None
+        if args.values:
+            values = json.loads(Path(args.values).read_text(encoding="utf-8"))
+            known = {k: values[str(k)] for k in names}
     else:
         rng = np.random.default_rng([args.seed, 77])
         names = [f"t{i}" for i in range(args.truths)]
         targets = known = {n: truth_voice(rng) for n in names}
-    notes, _ = record(targets, rom_notes({n: min(known[n]["C.AR"], known[n]["M.AR"]) for n in names}), args)
+    notes, _ = record(targets, rom_notes({n: slower_attack(known and known[n]) for n in names}), args)
     found, base = collect(notes, args.block)
     print("  reference: " + ", ".join(f"{k} {p} {v:.1f}" for (k, p), v in base.items()))
     out = report(found, names, slopes(args.block), known)
@@ -523,7 +588,7 @@ def find_fast(args):
     base = {(p, i): float(np.mean([level(n, p, i) for n in got if n["kind"] == f"ref {p}{i}"])) for p, i in start}
     top = float(np.mean([n["C"] for n in got if n["kind"] == "ref top"]))
     print("  reference: " + ", ".join(f"{p}{i} {v:.1f}" for (p, i), v in base.items()))
-    hits = 0
+    hits, out = 0, {}
     for name in targets:
         p, rows = name[-1], []
         for n in got:
@@ -548,6 +613,8 @@ def find_fast(args):
             say = f" | truth {want} {'in' if want in near else 'OUT'} {cost[want]:.2f}"
         print(f"    {name}: (DR, KSR, SL) {best[0]} {line:.2f}; near (DR, KSR) {sorted({c[:2] for c in near})} SL {sorted({c[2] for c in near})}; "
               + ", ".join(f"{k} {v:.2f}" for k, v in list(pairs.items())[:5]) + say)
+        out[name] = {"near": sorted({c[:2] for c in near}), "SL": sorted({c[2] for c in near})}
+    save(args, out)
     if args.given_truths:
         print(f"  {hits} of {len(targets)} truths inside the near set")
     return 0
@@ -564,6 +631,11 @@ def above(mine, other):
     """mine の点が other の点より深い割合（1dB の内は半分と数える）。読める幅をはみ出した点も順位としては使える。同じ速さなら 0.5"""
     d = np.subtract.outer(mine, other)
     return float(np.mean(np.where(np.abs(d) < 1.0, 0.5, d > 0)))
+
+
+def save(args, ops):
+    if args.json:
+        Path(args.json).write_text(json.dumps({"block": args.block, "ops": ops}), encoding="utf-8")
 
 
 def find_edge(args):
@@ -603,7 +675,7 @@ def find_edge(args):
             print(f"  {p} key {k}: gap " + ", ".join(f"{1000 * s:.1f}->{1000 * g:.2f}ms" if g else f"{1000 * s:.1f}->-" for s, g in gaps.items()))
             for name in [f"ref{dr}{p}" for dr in range(12, 16)] + [n for n in [*targets, *truths] if n[-1] == p]:
                 speeds[name, k] = edge_speed(falls[name, k], gaps, p)
-    hits = ranked = 0
+    hits, ranked, out = 0, 0, {}
     for name in [n for p in parts for n in [f"ref{dr}{p}" for dr in range(12, 16)]] + [*targets, *truths]:
         have = [(k, speeds[name, k]) for k in keys if speeds[name, k]]
         for k in keys:
@@ -612,7 +684,10 @@ def find_edge(args):
         best = sorted(cost, key=cost.get)[:4]
         # 速さが数にならないほど速い演算子のための、もう 1 つの読み。KSR の効かない側だけなので DR だけが出る
         ranks = {dr: float(np.mean([above(falls[name, keys[0]][s], falls[f"ref{dr}{name[-1]}", keys[0]][s]) for s in EDGE if s <= 0.001 and falls[name, keys[0]][s] and falls[f"ref{dr}{name[-1]}", keys[0]][s]])) for dr in range(12, 16)}
-        near = "slower than DR 12" if ranks[12] < 0.37 else f"DR {min(ranks, key=lambda dr: abs(ranks[dr] - 0.5))}"
+        reading = None if ranks[12] < 0.37 else min(ranks, key=lambda dr: abs(ranks[dr] - 0.5))
+        near = "slower than DR 12" if reading is None else f"DR {reading}"
+        if name in targets:
+            out[name] = {"DR": list(range(12)) if reading is None else [reading]}
         if name in truths:
             ranked += near == (f"DR {truths[name][0]}" if truths[name][0] > 11 else "slower than DR 12")
         print(f"    {name}: deeper than " + ", ".join(f"DR {dr} {v:.2f}" for dr, v in ranks.items()) + f" -> {near}" + (f" | truth {truths[name]}" if name in truths else ""))
@@ -623,6 +698,7 @@ def find_edge(args):
             hits += good
             say = f" | truth {want} {'first' if good else 'NOT first'} {cost[want]:.2f}"
         print(f"    {name}: " + (", ".join(f"{c} {cost[c]:.2f}" for c in best) or "nothing readable") + say)
+    save(args, out)
     if truths:
         print(f"  {hits} of {len(truths)} truths first by speed, {ranked} by rank")
     return 0
@@ -782,6 +858,9 @@ def find_deep(args):
     for i in range(args.given_truths or 0):
         name = f"u{i}{'CM'[i % 2]}"
         targets[name] = voices[name] = dict(truth_voice(rng), **{name[-1] + ".SL": int(rng.integers(7, 16)), name[-1] + ".DR": int(rng.integers(0, 5))})
+    for n, voice in voices.items():
+        if not all(isinstance(voice[f"{n[-1]}.{f}"], int) for f in ("DR", "KR")):
+            raise SystemExit(f"{n}: the DR and KSR have to be decided first")
     v = slopes(args.block)[PRIMER_DR, 0]
     depths = [float(d) for d in args.depths.split(",")] if args.depths else (DEEP_FROM, DEEP_TO, DEEP_STEP)
     drs = {"C": (PRIMER_DR, 15), "M": (0, PRIMER_DR)}
@@ -796,7 +875,7 @@ def find_deep(args):
         rows = sorted((v * n["primed"], n["real"], n[p + "_fall"] > DROPPED) for n in got if n["name"] == name)
         # 替えた後の深さが、下ごしらえと的の DR から出る深さと合わなければ、段の判定も使えない
         seen = sorted((v * n["primed"], float(top[p] - n[p]), float(n[p + "_fall"])) for n in got if n["name"] == name)
-        cost = {sl: deep_cost(rows, p, voice, sl, table) for sl in range(6, 16)}
+        cost = {sl: deep_cost(rows, p, voice, sl, table) for sl in range(16)}
         least = min(b for b, _ in cost.values())
         best = [sl for sl, (b, _) in cost.items() if b == least]
         print(f"  {name:4s} " + " ".join(f"{a:.0f}{'=' if f > DROPPED else 'v'}" for a, d, f in seen))
@@ -807,11 +886,18 @@ def find_deep(args):
         say = f"{'truth' if targets[name] is voice else 'values'} SL {voice[p + '.SL']} {'in' if voice[p + '.SL'] in best else 'OUT'}"
         hits += voice[p + ".SL"] in best
         print(f"       SL {best}: {least} of {cost[best[0]][1]} notes do not fit; " + ", ".join(f"{sl}: {b}" for sl, (b, _) in cost.items()) + f" | {say}")
+        if 15 in best and min(best) < 6:
+            print("       it stops at no depth: SL 15, or a level above the first depth that it has passed already. rom or sl tells them apart")
         out[name] = {"SL": best, "cost": {sl: b for sl, (b, _) in cost.items()}, "seen": seen}
     print(f"  {hits} of {len(targets)} inside")
     if args.json:
         Path(args.json).write_text(json.dumps({"block": args.block, "ops": out}), encoding="utf-8")
     return 0
+
+
+def untouched(depths):
+    """替えた深さが 1 つも中に入らなかった SL（段の境目から DEEP_EDGE dB の内は数えない）"""
+    return [sl for sl in range(16) if not any(3 * sl + DEEP_EDGE < d < 3 * sl + 3 - DEEP_EDGE for d in depths)]
 
 
 def find_sl(args):
@@ -823,6 +909,7 @@ def find_sl(args):
         drs = (PRIMER_DR, 15) if part == "C" else (0, PRIMER_DR)
         notes += [(name, part, drs, s, 0.02) for s in np.arange(0.012, 0.012 + 0.38, 0.013)]
     got, _ = record(targets, notes, args)
+    out = {}
     for name in targets:
         part = name[-1]
         v = slopes(args.block)[PRIMER_DR, 0]
@@ -832,7 +919,9 @@ def find_sl(args):
         rows = [(d, mark(part, d, f)) for d, f in rows if d <= MARKED[part]]
         print(f"  {name}: " + " ".join(f"{d:.1f}{'=' if s == 'sustain' else 'v'}" for d, s in rows))
         stop = [d for d, s in rows if s == "sustain"]
-        print(f"    stays at {', '.join(f'{d:.1f}' for d in stop) or 'none'} dB -> SL {sorted({int(d // 3) for d in stop})}")
+        out[name] = {"stays": stop, "SL": sorted({int(d // 3) for d in stop}) or untouched([d for d, _ in rows])}
+        print(f"    stays at {', '.join(f'{d:.1f}' for d in stop) or 'none'} dB -> SL {out[name]['SL']}")
+    save(args, out)
     return 0
 
 

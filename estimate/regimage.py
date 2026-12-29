@@ -88,6 +88,12 @@ def join(groups):
     return names, rows
 
 
+def write(path, values):
+    """値のファイル。1 つの音色を 1 行にする"""
+    rows = ",\n".join(f'  "{k}": ' + json.dumps(v) for k, v in values.items())
+    Path(path).write_bytes(("{\n" + rows + "\n}\n").encode("utf-8"))
+
+
 def apply(path, fits, log=print):
     path = Path(path)
     values = json.loads(path.read_text(encoding="utf-8"))
@@ -148,8 +154,7 @@ def apply(path, fits, log=print):
             entry["ties"] = kept + ties
         log(f"{path.stem} {r['patch']}: " + (", ".join(f"{n}={v}" for n, v in changed.items()) or "変わらない")
             + ("; 同じに聞こえる組: " + "; ".join(f"{'・'.join(n)} {len(c)} 通り" for n, c in ties) if ties else ""))
-    rows = ",\n".join(f'  "{k}": ' + json.dumps(v) for k, v in values.items())
-    path.write_bytes(("{\n" + rows + "\n}\n").encode("utf-8"))
+    write(path, values)
 
 
 CHIP_NAMES = {"ym2413b": "YM2413B", "ymf281": "YMF281", "ym2423": "YM2423", "vrc7": "VRC7"}

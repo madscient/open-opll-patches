@@ -29,7 +29,8 @@ rr と cksl は `modfit.py romksl --switch-in 0.1 --primer-msl M --primer-csl C`
 - ar: 下ごしらえでキャリアをアタックの途中（AR 3）、モジュレータを持続の段の −45dB に置き、替えた後のキャリアの残りのアタックが頂上から
   AR_FROM〜AR_TO dB を通る時間を、模型がキーオンから描いた C.AR・C.KSR ごとの時間の幅（キーオンの位置を変えた最小〜最大）と比べる。
   1 音を AR_REPEAT 回鳴らし、AR_MAJORITY 回以上が幅に入る値を、ブロック 4・6 の共通部分で決める。模型の時間が AR とともに縮まらなく
-  なる所から上（ar_limits。C.MULT 1 では KSR 0 が AR 12、KSR 1 が AR 10 から）は決めない。C.DC 1 の音色は、包絡を解析信号でなく
+  なる所から上（ar_limits。C.MULT 1 では KSR 0 が AR 12、KSR 1 が AR 10 から）は決めない。その 1 つ手前の、読める端の AR も、
+  もっと速い音と見分けられないので決めない。C.DC 1 の音色は、包絡を解析信号でなく
   キャリアの 1 周期の窓の実効値で取り、物差しも同じ取り方で描く。--ruler は、物差しを模型でなく同じ台・同じチップのユーザー音色で録る
   （C.MULT ½ は低い音域で台の特性がアタックを鈍らせ、模型の物差しより長く出る）
 - lfodecay: lfofit の、LFO を動かした音と止めた音を対にして窓ごとに比べる読み方を、切り替えの形の曲で回す。押している間に
@@ -438,6 +439,7 @@ def model_ar_times(engine, cml, dc=0, blocks=AR_BLOCKS):
         if saved["stamp"] == stamp:
             return {tuple(k): tuple(v) for k, v in saved["table"]}
     out = _render_ar_times(engine, cml, dc, blocks)
+    cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"stamp": stamp, "table": [[list(k), list(v)] for k, v in out.items()]}), encoding="utf-8")
     return out
 
@@ -558,11 +560,17 @@ def read_ar(args, log):
         sets = [set(d.get(b, [])) for b in blocks]
         both = sorted(set.intersection(*sets)) if all(sets) else []
         lim = ar_limits(tables[cml[k]], blocks)
-        beyond = [c for c in both if c[0] > lim[c[1]]]
-        firm = both if both and not beyond else []
-        log(f"{ar_name(k)}: (C.AR, C.KSR) {both}" + (f"; beyond the readable range {lim} (KSR: AR), not decided" if beyond else ""))
+        firm = readable_ar(both, lim)
+        log(f"{ar_name(k)}: (C.AR, C.KSR) {both}" + (f"; {min(both)[0]} or faster: at or beyond the end of the readable range {lim} (KSR: AR), not decided"
+                                                     if both and not firm else ""))
         out.append({"key": k, "blocks": {str(b): v for b, v in d.items()}, "ar": firm, "matched": both})
     return out
+
+
+def readable_ar(both, lim):
+    """候補が全部、読める範囲の端より遅ければそのまま、端か外に 1 つでもあれば空。端より速い音の時間は端の幅と重なるので、端の値だけが
+    残っても決まらない（VRC7 の 3 は AR 11・KSR 1 で、読める端の AR 9・KSR 1 だけが残った）"""
+    return [] if any(ar >= lim[kr] for ar, kr in both) else list(both)
 
 
 def ar_limits(table, blocks=AR_BLOCKS):
@@ -655,6 +663,7 @@ def model_rel_times(engine, cml):
         if dt is not None and dt > 0:
             times.setdefault(kb, []).append(dt)
     out = {kb: (min(v), max(v)) for kb, v in times.items() if len(v) == len(AR_PHASES)}
+    cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"stamp": stamp, "table": [[list(k), list(v)] for k, v in out.items()]}), encoding="utf-8")
     return out
 
